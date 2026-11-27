@@ -1,0 +1,46 @@
+# iron_core
+
+A dual-stick browser game on a 2D canvas: WASD drives a square base, the mouse aims a triangle cockpit, and left click shoots. Plain HTML/CSS/JS with no build step and no dependencies.
+
+## Run
+- Serve the folder: `python -m http.server 8080` (also the `robokill` entry in `.claude/launch.json`), then open `http://localhost:8080`.
+- Opening `index.html` straight from disk isn't supported; always use the server.
+
+## How the scripts fit together
+- These are classic `<script>` tags, not modules, so every top-level name is a global shared across files.
+- **Load order (in `index.html`) matters:** `game.js` → `shots.js` → `walls.js` → `pathfinding.js` → `enemy.js`.
+  - Code may call another file's functions while running (inside functions).
+  - Code must not use them at load time (top-level statements), unless that file is earlier in the order.
+- The loop starts on the window `load` event (bottom of `game.js`), after every script has loaded. The `ResizeObserver` is attached there too.
+
+## Where things live
+- `game.js`: canvas setup, input, the player (`player.stats`: hp/speed/armor), `takeDamage()`, player death and `resetGame()`, the main `update()`/`render()` loop, the stats panel, and `CONFIG`.
+- `shots.js`: firing and shot visuals (glow, trail, muzzle flash, sparks). Tuning is in `SHOT`, including `damage`.
+- `walls.js`: the level layout (`LAYOUT`, in grid cells around the start), solid and breakable walls, segment-vs-box and circle-vs-box collision, and debris (`spawnDebris()`).
+- `pathfinding.js`: the flow field over the 48px grid, rebuilt from `walls` every frame, plus `hasClearPath()` line-of-sight.
+- `enemy.js`: `ENEMY_TYPES` (data per type), one enemy at a time, spawn/death/respawn, chase AI, melee attack, and the Start/Stop and Respawn controls.
+- `index.html` / `style.css`: the layout is top bar (help and debug) | canvas (the arena) | bottom bar (stats and controls). The bars sit outside the arena.
+
+## Design rules
+- **Enemy behavior comes from the type's `attack`:** `"melee"` chases the player; anything else stays still (meant for ranged enemies later).
+- **Movement is separate:** `"ground"` follows the flow field and collides with walls; `"flying"` (planned) heads straight at the player and ignores walls.
+- **Enemy attributes** live in `type.stats` (`maxHp`, `damage`, `speed`). Each enemy gets its own copy in `enemy.stats`, so always read and change `enemy.stats`, never the type.
+- **All damage to the player goes through `takeDamage()`**, which applies armor as a percentage (capped at 90%).
+- **Walls stay aligned to the 48px grid** (`CONFIG.gridSize`); pathfinding depends on it. Walls that would fall outside the arena are skipped.
+- **The arena is the canvas only.** Its size comes from the canvas, not the window. Any arena size change, and any player death, goes through `resetGame()`, which leaves enemies stopped.
+- **Debug keys:** K (take 20 damage), R (restore HP), B (rebuild walls), P (toggle respawn).
+
+## Testing
+- There's no test suite. Changes are checked in the Browser pane with frame-stepped tests and screenshots.
+- **The pane pauses `requestAnimationFrame` while it isn't being painted.**
+  - To step the game deterministically, swap in a no-op: `window.__realUpdate = update; window.update = () => {}`.
+  - Then call `__realUpdate(1/60)` in a loop.
+  - Restore `window.update = __realUpdate` when done.
+- A screenshot forces a paint, and that paint lets real frames run. Pause the loop before setting up a frozen frame.
+- **Right after a load, the arena can be 0×0.** Take a screenshot first so it gets a real size and the level is built.
+- **The dev server lets the browser cache scripts,** so `location.reload()` can keep running old code. Refresh the cache first: `for (const f of [...]) await fetch(f, {cache: 'reload'})`, then reload.
+
+## Git
+- Remote: `https://luisdiegolas-web@github.com/luisdiegolas-web/iron_core.git`. The username in the URL makes Git Credential Manager use the personal GitHub account, not the work account that's also saved on this machine.
+- This repo has its own commit identity (`luisdiegolas@gmail.com`) in its local Git config. Don't change it, and don't touch the global Git config.
+- Commit and push only when asked.
