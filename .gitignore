@@ -1,0 +1,12 @@
+# Personal Claude Code settings (launch.json is shared on purpose)
+.claude/settings.local.json
+
+# Editors
+.vscode/
+.idea/
+*.swp
+
+# OS clutter
+.DS_Store
+Thumbs.db
+desktop.ini
