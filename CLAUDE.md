@@ -8,12 +8,13 @@ A dual-stick browser game on a 2D canvas: WASD drives a square base, the mouse a
 
 ## How the scripts fit together
 - These are classic `<script>` tags, not modules, so every top-level name is a global shared across files.
-- **Load order (in `index.html`) matters:** `game.js` → `shots.js` → `walls.js` → `pathfinding.js` → `enemy.js`.
+- **Load order (in `index.html`) matters:** `sprites.js` → `game.js` → `shots.js` → `walls.js` → `pathfinding.js` → `enemy.js`.
   - Code may call another file's functions while running (inside functions).
   - Code must not use them at load time (top-level statements), unless that file is earlier in the order.
 - The loop starts on the window `load` event (bottom of `game.js`), after every script has loaded. The `ResizeObserver` is attached there too.
 
 ## Where things live
+- `sprites.js`: the `SPRITES` registry (image file, drawn size, rotation per object), plus `spriteReady()` and `drawSprite()`. Images live in `Resources/`, and `Resources/SPRITES.md` documents which sprite goes on which object; keep it in sync with `SPRITES`.
 - `game.js`: canvas setup, input, the player (`player.stats`: hp/speed/armor), `takeDamage()`, player death and `resetGame()`, the main `update()`/`render()` loop, the stats panel, and `CONFIG`.
 - `shots.js`: firing and shot visuals (glow, trail, muzzle flash, sparks). Tuning is in `SHOT`, including `damage`.
 - `walls.js`: the level layout (`LAYOUT`, in grid cells around the start), solid and breakable walls, segment-vs-box and circle-vs-box collision, and debris (`spawnDebris()`).

@@ -273,6 +273,13 @@ function drawCockpit() {
   ctx.rotate(player.cockpitAngle);
   ctx.translate(-recoil, 0); // kicks back when firing (see shots.js)
 
+  // Sprite when loaded (sprites.js); the triangle stays as the fallback.
+  if (spriteReady(SPRITES.playerTurret)) {
+    drawSprite(SPRITES.playerTurret);
+    ctx.restore();
+    return;
+  }
+
   ctx.beginPath();
   ctx.moveTo(len, 0);            // tip points at the mouse
   ctx.lineTo(-len * 0.45, -w / 2);
