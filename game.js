@@ -15,6 +15,8 @@ const CONFIG = {
   arenaCols: 24,
   arenaRows: 12,
   hudCols: 4,
+
+  startLevel: "sandbox",   // key in LEVELS (levels/*.js)
 };
 
 const player = {
@@ -71,15 +73,9 @@ window.addEventListener("keydown", (e) => {
   if (e.code === "KeyB") rebuildWalls();
 });
 
-// Rebuilds the layout around the original start point, keeping the player where they are.
+// Rebuilds the room's walls (restores broken ones), keeping the player where they are.
 function rebuildWalls() {
-  const px = player.x;
-  const py = player.y;
-  player.x = width / 2;
-  player.y = height / 2;
   buildWalls();
-  player.x = px;
-  player.y = py;
 }
 
 // Avoid a "stuck key" when the window loses focus mid-press.

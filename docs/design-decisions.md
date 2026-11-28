@@ -58,7 +58,7 @@ than adding a contradicting one.
 - **Doors are 2 cells wide.** With even cell counts (24×12) no single cell sits in the
   middle of a wall, so a centered door spans the 2 middle cells.
 
-**Note:** the current level has no border walls yet; the player stops at the arena edge.
+The sandbox room (`levels/sandbox/room-A.js`) has border walls on all four sides.
 
 ## D4. HUD shows player info only
 
@@ -130,15 +130,71 @@ than adding a contradicting one.
 - Add a license only if reuse should be allowed. The art in `Resources/` may need
   different terms from the code.
 
-## D11. Background art
+## D11. Room layers: painted deep layer, tiled floor
 
-**Status:** Open (next topic)
+**Status:** Decided, 2026-11-28
 
-- **Tiled floor** (48 px tiles aligned to the grid): works with any wall layout, cheap
-  to make, easy to vary.
-- **One painted image per room** (1152×576): looks better, but is tied to that room's
-  wall layout.
-- The HUD panel (192×576) needs its own background art either way.
+- A room is drawn in layers, bottom to top:
+  1. **Deep background:** what lies below the room, seen through holes in the floor.
+     **Painted** (one 1152×576 image), and reusable across rooms since it doesn't
+     depend on the walls.
+  2. **Floor:** where the robots walk. **Tiled** on the 48 px grid, so it follows each
+     room's holes.
+  3. Wall objects (D3), then actors and effects.
+- Art is drawn 1:1 (D2), so make it at 2× for high-density screens: 2304×1152 for the
+  deep layer, 96 px for floor tiles.
+
+**Why:** holes (D12) change the floor's shape from room to room, which tiles handle
+naturally; the deep layer is independent of the layout, so a painted image costs little.
+
+**Alternatives considered:** one painted image per room for the floor (looks better, but
+must be repainted for every layout); a tiled deep layer.
+
+**Still open:**
+- Painted decals over the floor tiles (stains, panels, cables) to break up repetition.
+- An overhead layer drawn above the actors (pipes, beams, catwalks).
+- How to sell depth without a camera: a slight shift of the deep layer opposite to the
+  player (fake parallax), visible floor thickness and shadows at hole edges, a darker
+  and blurred deep layer.
+- The HUD panel (192×576) needs its own background art.
+
+## D12. Holes in the floor
+
+**Status:** Decided, 2026-11-28
+
+- Floors can have holes that show the deep layer. There are two kinds:
+  - **Open hole** (no border): ground units can walk into it. The player falls and dies.
+  - **Bordered hole**: the border blocks ground movement, like a wall, so it can't be
+    crossed.
+- Holes are cells of the room matrix (D13), aligned to the grid like walls.
+
+**Still open:**
+- Whether shots fly over holes (suggested: yes, both kinds).
+- What happens to enemies at an open hole: avoid it in pathfinding, or can they fall too.
+- The planned `"flying"` enemies presumably ignore holes.
+- The cell characters for both kinds (chosen when they're implemented).
+
+## D13. Rooms and levels as matrices
+
+**Status:** Decided, 2026-11-28
+
+- **A room** is a matrix of `CONFIG.arenaRows` × `CONFIG.arenaCols` (12×24) cells, one
+  character per cell. Current characters: `.` floor, `#` solid wall, `x` breakable wall.
+  Holes (D12) and doors (D3) get their characters when they're implemented.
+- **A level** has its own matrix, the level map: one character per room slot, `.` for
+  an empty slot. It describes how the level's rooms are laid out.
+- **Each level and each room is its own file**, in a folder per level:
+  `levels/<level>/level.js` holds the level map, and `levels/<level>/room-<id>.js` holds
+  one room, where `<id>` is the room's character in the map. The level file registers the
+  level in `LEVELS`; each room file adds itself to that level.
+- The first level is `levels/sandbox/`: a single room (A) with border walls, used as the
+  testing sandbox.
+
+**Why:** a room reads like a map and is easy to edit by hand; holes and doors fit as
+more cell kinds. One file per room keeps levels with many rooms manageable.
+
+**Previously:** walls were listed as rectangles in `LAYOUT`, positioned relative to the
+player's start.
 
 ---
 

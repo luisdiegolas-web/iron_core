@@ -1,0 +1,139 @@
+# Creating levels and rooms
+
+How levels and rooms are stored, and the steps to add or change one. The design behind
+it is in `docs/design-decisions.md` (D3 room border and doors, D12 holes, D13 rooms and
+levels as matrices).
+
+## Where things live
+
+```
+levels/
+  <level>/
+    level.js       the level: name, start room, level map
+    room-A.js      one file per room, named after its id in the map
+    room-B.js
+    ...
+```
+
+- `walls.js` defines the `LEVELS` registry and the cell characters (`ROOM_CELLS`), and
+  builds the walls of the current room.
+- `CONFIG.startLevel` in `game.js` picks the level to play. The game starts in that
+  level's `start` room.
+- Each file is a classic `<script>` in `index.html`: **the level file first, then its
+  room files**, all between `walls.js` and `pathfinding.js`.
+
+## The level file
+
+`levels/<level>/level.js` registers the level and its map. `rooms` starts empty; the
+room files fill it in.
+
+```js
+LEVELS.mylevel = {
+  name: "My level",
+  start: "A",          // the room the player starts in
+
+  // Level map: how the rooms are laid out. One character per room slot.
+  // '.' = no room. Every other character is a room id with its own room-<id>.js.
+  map: [
+    "AB.",
+    ".CD",
+  ],
+
+  rooms: {},
+};
+```
+
+- The level key (`mylevel`) is what `CONFIG.startLevel` names, and should match the folder
+  name.
+- Keep the map rectangular: every row the same length, padded with `.`.
+
+## Room ids
+
+- **Use uppercase letters `A`–`Z` and digits `0`–`9`.** That gives 36 rooms per level.
+- **Don't use two ids that differ only in case** (`a` and `A`): `room-a.js` and
+  `room-A.js` are the same file on Windows.
+- `.` can't be an id; it means "no room" in the map.
+
+## The room file
+
+`levels/<level>/room-<id>.js` adds one room to its level:
+
+```js
+LEVELS.mylevel.rooms.A = [
+  "########################",  // 0
+  "#......................#",  // 1
+  "#......................#",  // 2
+  "#......................#",  // 3
+  "#......................#",  // 4
+  "#......................#",  // 5
+  "#......................#",  // 6
+  "#......................#",  // 7
+  "#......................#",  // 8
+  "#......................#",  // 9
+  "#......................#",  // 10
+  "########################",  // 11
+];
+```
+
+- **Exactly 12 rows of 24 characters** (`CONFIG.arenaRows` × `CONFIG.arenaCols`), one
+  character per 48 px cell. The row-number comments are optional but help.
+- Start from the empty template above: it already has the border walls.
+
+### Cell characters
+
+| Char | Cell | Notes |
+|---|---|---|
+| `.` | Floor | |
+| `#` | Solid wall | Indestructible. Neighbouring `#` cells merge into rectangles, so a wall draws as one block. |
+| `x` | Breakable wall | Always a separate 1×1 block, so each one breaks on its own. |
+
+**Not implemented yet** (don't use them; their characters are chosen when they are):
+- Open hole: no border, the player can walk in and fall (D12).
+- Bordered hole: can't be crossed (D12).
+- Door: 2 cells wide (D3).
+
+An unknown character logs a console warning and is treated as floor.
+
+### Rules for a room
+
+- **Walls on every border** (D3). Doors will be gaps in the border, 2 cells wide;
+  with 24×12 cells, a centered door uses columns 11–12 (top/bottom) or rows 5–6
+  (left/right).
+- **Keep the spawn points clear.** They're fixed positions for now, not cells in the
+  room:
+  - Player: the arena center, covering cells columns 11–12, rows 5–6.
+  - Enemy: x 836, y 168, covering cells columns 16–17, row 3.
+- **Leave gaps of at least 1 cell** where enemies should get through: the melee enemy is
+  44 px across, so it fits a 1-cell gap; the player's base is 55 px, so the player needs
+  2 cells.
+- Solid blocks that touch each other merge only when they form a rectangle; an L-shape
+  becomes two blocks with a visible seam between them.
+
+## Adding a level
+
+1. Create `levels/<level>/level.js` from the template above.
+2. Create one `room-<id>.js` per room in the map.
+3. In `index.html`, add the `<script>` tags after `walls.js`: `level.js` first, then its
+   room files.
+4. To play it, set `CONFIG.startLevel` in `game.js` to the level key.
+
+## Adding a room to an existing level
+
+1. Add its id to the level's `map` in `level.js`.
+2. Create `room-<id>.js` from the empty template.
+3. Add its `<script>` tag in `index.html`, after that level's `level.js`.
+
+Only the `start` room is played for now; moving between rooms comes with doors.
+
+## Checking a room
+
+- Serve the game and open it (see `CLAUDE.md`). Refresh the script cache first, including
+  the level and room files, or the browser may keep running the old room.
+- Check the console. These warnings point at mistakes:
+  - `Room has N rows, expected 12` or `Room row R has N cells, expected 24`: wrong size.
+  - `unknown cell "?"`: a character that isn't in the table.
+  - `room "B" isn't loaded (missing room-B.js?)`: a room named in the map with no
+    file loaded, or its `<script>` tag is missing or comes before `level.js`.
+- The `walls N` count in the debug readout shows how many wall blocks were built.
+- **B** rebuilds the room's walls (restores broken ones). It uses the room already in
+  memory, so after editing a room file, reload the page.

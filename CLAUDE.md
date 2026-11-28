@@ -8,7 +8,7 @@ A dual-stick browser game on a 2D canvas: WASD drives a square base, the mouse a
 
 ## How the scripts fit together
 - These are classic `<script>` tags, not modules, so every top-level name is a global shared across files.
-- **Load order (in `index.html`) matters:** `sprites.js` → `game.js` → `shots.js` → `walls.js` → `pathfinding.js` → `enemy.js`.
+- **Load order (in `index.html`) matters:** `sprites.js` → `game.js` → `shots.js` → `walls.js` → each level's `level.js` then its `room-<id>.js` files → `pathfinding.js` → `enemy.js`.
   - Code may call another file's functions while running (inside functions).
   - Code must not use them at load time (top-level statements), unless that file is earlier in the order.
 - The loop starts on the window `load` event (bottom of `game.js`), after every script has loaded. The first `resetGame()` runs there too.
@@ -17,7 +17,8 @@ A dual-stick browser game on a 2D canvas: WASD drives a square base, the mouse a
 - `sprites.js`: the `SPRITES` registry (image file, drawn size, rotation per object), plus `spriteReady()` and `drawSprite()`. Images live in `Resources/`, and `Resources/SPRITES.md` documents which sprite goes on which object; keep it in sync with `SPRITES`.
 - `game.js`: canvas setup, input, the player (`player.stats`: hp/speed/armor), `takeDamage()`, player death and `resetGame()`, the main `update()`/`render()` loop, the HUD and dev-bar stats, and `CONFIG` (including the frame size in cells).
 - `shots.js`: firing and shot visuals (glow, trail, muzzle flash, sparks). Tuning is in `SHOT`, including `damage`.
-- `walls.js`: the level layout (`LAYOUT`, in grid cells around the start), solid and breakable walls, segment-vs-box and circle-vs-box collision, and debris (`spawnDebris()`).
+- `walls.js`: the `LEVELS` registry and room cell characters (`ROOM_CELLS`), building walls from the current room's matrix (`buildWalls()`), solid and breakable walls, segment-vs-box and circle-vs-box collision, and debris (`spawnDebris()`).
+- `levels/<level>/`: `level.js` registers the level in `LEVELS` with its level map; each `room-<id>.js` adds one room matrix to it (`<id>` is the room's character in the map). Each file needs a `<script>` tag in `index.html`. `levels/sandbox/` is the single-room testing sandbox; `CONFIG.startLevel` picks the level. How to create levels and rooms: `docs/room-creation.md` (the `room-creation` skill).
 - `pathfinding.js`: the flow field over the 48px grid, rebuilt from `walls` every frame, plus `hasClearPath()` line-of-sight.
 - `enemy.js`: `ENEMY_TYPES` (data per type), one enemy at a time, spawn/death/respawn, chase AI, melee attack, and the Start/Stop and Respawn controls.
 - `index.html` / `style.css`: the page is top dev bar (help and debug readout) | the game frame, centered | bottom dev bar (enemy stats, Start/Respawn). The frame holds the canvas (the arena) and the HUD panel on its right (player stats). The dev bars are tooling and sit outside the frame.
@@ -28,12 +29,12 @@ A dual-stick browser game on a 2D canvas: WASD drives a square base, the mouse a
 - **Movement is separate:** `"ground"` follows the flow field and collides with walls; `"flying"` (planned) heads straight at the player and ignores walls.
 - **Enemy attributes** live in `type.stats` (`maxHp`, `damage`, `speed`). Each enemy gets its own copy in `enemy.stats`, so always read and change `enemy.stats`, never the type.
 - **All damage to the player goes through `takeDamage()`**, which applies armor as a percentage (capped at 90%).
-- **Walls stay aligned to the 48px grid** (`CONFIG.gridSize`); pathfinding depends on it. Walls that would fall outside the arena are skipped.
+- **Walls stay aligned to the 48px grid** (`CONFIG.gridSize`); pathfinding depends on it. They come from the room matrix (24×12 characters); a wrong size or unknown character logs a console warning.
 - **The game frame is a fixed size and isn't scaled.** It's the arena (`CONFIG.arenaCols` × `arenaRows`, 24×12 cells = 1152×576) plus the HUD (`CONFIG.hudCols`, 4 cells = 192px) on the right. `game.js` passes these sizes to the CSS as `--arena-w`, `--arena-h` and `--hud-w`. The window size doesn't affect the game; a window smaller than the frame scrolls.
 - **The room's border is made of wall objects** inside the arena, not extra space around it. Doors are 2 cells wide.
 - **The HUD shows player info only.** Enemy and debug info goes in the dev bars.
 - **Any player death goes through `resetGame()`**, which leaves enemies stopped.
-- **Debug keys:** K (take 20 damage), R (restore HP), B (rebuild walls), P (toggle respawn).
+- **Debug keys:** K (take 20 damage), R (restore HP), B (rebuild the room's walls), P (toggle respawn).
 
 ## Testing
 - There's no test suite. Changes are checked in the Browser pane with frame-stepped tests and screenshots.

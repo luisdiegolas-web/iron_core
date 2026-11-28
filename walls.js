@@ -12,50 +12,103 @@ const WALL = {
   debrisCount: 14,
 };
 
-// Level layout in grid cells, relative to the cell the player starts in.
-// [dx, dy, widthCells, heightCells, type]
-// Breakable walls are 1x1 so each block breaks on its own.
-const LAYOUT = [
-  // Solid
-  [-5, -4, 1, 8, "solid"],        // tall wall left of the start
-  [-2, 4, 4, 1, "solid"],         // ledge below the start
-  [8, 1, 2, 2, "solid"],          // pillar lower right
-  // Breakable
-  [3, -4, 1, 1, "breakable"],     // column between the player and the enemy
-  [3, -3, 1, 1, "breakable"],
-  [3, -2, 1, 1, "breakable"],
-  [3, -1, 1, 1, "breakable"],
-  [2, 4, 1, 1, "breakable"],      // continues the ledge
-  [3, 4, 1, 1, "breakable"],
-  [4, 4, 1, 1, "breakable"],
-];
+// ---------- Levels and rooms ----------
+// Level files register themselves here: levels/<level>/level.js adds the level and
+// its map, then each levels/<level>/room-<id>.js adds one room to level.rooms.
+// Each room is a matrix: CONFIG.arenaRows strings of CONFIG.arenaCols characters.
+const LEVELS = {};
+
+// What each room cell character means. Anything else is treated as floor (with a warning).
+const ROOM_CELLS = {
+  ".": "floor",
+  "#": "solid",
+  "x": "breakable",
+};
+
+// The room currently being played: the start room of CONFIG.startLevel.
+function currentRoom() {
+  const level = LEVELS[CONFIG.startLevel];
+  checkLevel(level);
+  return level.rooms[level.start];
+}
+
+// Warns about rooms named in the level map (or as the start) that have no room file loaded.
+function checkLevel(level) {
+  const ids = new Set(level.map.join("").replace(/\./g, ""));
+  ids.add(level.start);
+  for (const id of ids) {
+    if (!level.rooms[id]) console.warn(`Level "${level.name}": room "${id}" isn't loaded (missing room-${id}.js?)`);
+  }
+}
+
+// Checks a room's size and characters; logs what's wrong rather than failing.
+function checkRoom(room) {
+  if (room.length !== CONFIG.arenaRows) {
+    console.warn(`Room has ${room.length} rows, expected ${CONFIG.arenaRows}`);
+  }
+  room.forEach((row, r) => {
+    if (row.length !== CONFIG.arenaCols) {
+      console.warn(`Room row ${r} has ${row.length} cells, expected ${CONFIG.arenaCols}`);
+    }
+    for (const ch of row) {
+      if (!(ch in ROOM_CELLS)) console.warn(`Room row ${r}: unknown cell "${ch}", using floor`);
+    }
+  });
+}
 
 const walls = [];
 const debris = [];
 
-// Builds the layout around the player's start position (the arena's center).
-// Walls that would fall outside the arena are skipped, as a safety net.
+function makeWall(col, row, wc, hc, type) {
+  const G = CONFIG.gridSize;
+  return {
+    x: col * G,
+    y: row * G,
+    w: wc * G,
+    h: hc * G,
+    type,
+    hp: type === "breakable" ? WALL.breakable.hp : Infinity,
+    maxHp: type === "breakable" ? WALL.breakable.hp : Infinity,
+    hitTimer: 0,
+    cracks: type === "breakable" ? makeCracks(wc * G, hc * G) : null,
+  };
+}
+
+// Builds the walls of the current room. Breakable cells stay 1x1 so each block
+// breaks on its own. Solid cells merge into rectangles (horizontal runs, then
+// identical runs on the rows below) so a wall draws as one block, not a row of tiles.
 function buildWalls() {
   walls.length = 0;
   debris.length = 0;
-  const G = CONFIG.gridSize;
-  const ox = Math.floor(player.x / G) * G;
-  const oy = Math.floor(player.y / G) * G;
+  const room = currentRoom();
+  if (!room) return;   // checkLevel() already warned
+  checkRoom(room);
+  const rows = Math.min(room.length, CONFIG.arenaRows);
+  const cols = CONFIG.arenaCols;
+  const cell = (c, r) => ROOM_CELLS[room[r][c]];
+  const used = room.map(() => new Array(cols).fill(false));
 
-  for (const [dx, dy, wc, hc, type] of LAYOUT) {
-    const w = {
-      x: ox + dx * G,
-      y: oy + dy * G,
-      w: wc * G,
-      h: hc * G,
-      type,
-      hp: type === "breakable" ? WALL.breakable.hp : Infinity,
-      maxHp: type === "breakable" ? WALL.breakable.hp : Infinity,
-      hitTimer: 0,
-      cracks: type === "breakable" ? makeCracks(wc * G, hc * G) : null,
-    };
-    if (w.x >= 0 && w.y >= 0 && w.x + w.w <= width && w.y + w.h <= height) {
-      walls.push(w);
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      if (used[r][c]) continue;
+      const type = cell(c, r);
+      if (type === "breakable") {
+        walls.push(makeWall(c, r, 1, 1, "breakable"));
+        used[r][c] = true;
+      } else if (type === "solid") {
+        let c2 = c;     // run end (inclusive) on this row
+        while (c2 + 1 < cols && !used[r][c2 + 1] && cell(c2 + 1, r) === "solid") c2++;
+        let r2 = r;     // grow down while the next row has the same run, not longer
+        const sameRun = (rr) => {
+          for (let cc = c; cc <= c2; cc++) if (used[rr][cc] || cell(cc, rr) !== "solid") return false;
+          const before = c > 0 && cell(c - 1, rr) === "solid" && !used[rr][c - 1];
+          const after = c2 + 1 < cols && cell(c2 + 1, rr) === "solid" && !used[rr][c2 + 1];
+          return !before && !after;
+        };
+        while (r2 + 1 < rows && sameRun(r2 + 1)) r2++;
+        for (let rr = r; rr <= r2; rr++) for (let cc = c; cc <= c2; cc++) used[rr][cc] = true;
+        walls.push(makeWall(c, r, c2 - c + 1, r2 - r + 1, "solid"));
+      }
     }
   }
 }
