@@ -7,7 +7,19 @@ Which image in `Resources/` draws which game object. The code side of this table
 | Object | Key in `SPRITES` | File | Drawn size | Art faces | Drawn by |
 |---|---|---|---|---|---|
 | Player turret (cockpit) | `playerTurret` | `Symmetrical Red Sci-Fi Turret Core.png` | 46.1×46.1 px | Up | `drawCockpit()` in `game.js` |
-| Player base (chassis) | `playerBase` | `Crimson Vanguard Quadruped Chassis.png` | 58.25×58.25 px | Up | `drawBase()` in `game.js` |
+| Player base (chassis), walk cycle | `playerBase` | `base_move_sheet_v02.png` (sheet) | 69.9×69.9 px per frame | Up | `drawBase()` in `game.js` |
+
+### Sprite sheets
+
+| Key | Grid | Frame size | Play order (`col,row`) | Rest pose | Plays |
+|---|---|---|---|---|---|
+| `playerBase` | 4 columns × 2 rows | 512×512 px | 0,0 → 1,0 → 2,0 → 3,0 → 0,1 → 1,1 → 2,1 → 3,1, then loops | 0,0 (idle) | At 12 fps while a move key is held; snaps to 0,0 on release |
+
+### Not used
+
+| File | Notes |
+|---|---|
+| `Crimson Vanguard Quadruped Chassis.png` | Earlier single-image base, replaced by `base_move_sheet_v02.png`. |
 
 ## Backgrounds (`Resources/Backgrounds/`)
 
@@ -27,13 +39,16 @@ None yet.
 1. Put the PNG (transparent background) in `Resources/Sprites/`.
 2. Add an entry to `SPRITES` in `sprites.js`:
    - `file`: the file name.
-   - `size`: drawn width and height in px, for the whole image including its transparent margin.
+   - `size`: drawn width and height in px of one frame, including its transparent margin.
    - `rotation`: extra radians so the art lines up with the object. Game angle 0 points right, so art drawn facing up needs `Math.PI / 2`.
-3. In the object's draw function, call `drawSprite(SPRITES.<key>)` (optionally with a `{ color, alpha }` tint, e.g. for a hit flash) after translating and rotating to the object, and keep the shape as a fallback with `spriteReady()`.
-4. Add a row to the table above.
+   - For a sprite sheet, also `cols` and `rows` (grid of equal-size frames), `frames` (play order as `[col, row]` pairs, with the rest pose first) and `fps`.
+3. In the object's draw function, call `drawSprite(SPRITES.<key>, tint, frame)` after translating and rotating to the object, and keep the shape as a fallback with `spriteReady()`.
+   - `tint` is optional, `{ color, alpha }` drawn over the sprite (e.g. for a hit flash), or `null`.
+   - `frame` is an index into `frames`. `spriteFrameAt(sprite, seconds)` picks it from how long the animation has been playing (0 seconds gives the rest pose).
+4. Add a row to the tables above.
 
 ## Notes
 
-- **Player base:** the visible art, legs included, is 1048×1184 px inside the 1254 px image. At 58.25 px (55 × 1254 / 1184) its taller side matches the 55 px collision square (`CONFIG.baseSize`), so the whole chassis fits inside the collider. If you change `baseSize`, set the sprite size to `baseSize × 1254 / 1184`. While the player is hit (`player.hitTimer`), the sprite gets a red tint (`drawSprite(s, { color, alpha })`).
-- **Player turret:** kept at the same ratio to the base (about 0.79 of its size). The nose tip is 560 px above the center of the 1254 px image, so at 46.1 px it lands 20.6 px from the center. That's `CONFIG.cockpitLength`, where shots come out. If you change the turret size, change `cockpitLength` to match (560 / 1254 × size). The muzzle flash (`SHOT.muzzleFlashSize`, 9.75) and recoil (`SHOT.recoil`, 2.4) are scaled with the turret too.
+- **Player base:** frames are 512 px squares with the body centered. The idle frame's visible art, legs included, is 356×403 px. At 69.9 px per frame (55 × 512 / 403), its taller side matches the 55 px collision square (`CONFIG.baseSize`). Mid-stride frames are up to 450 px tall, so the legs reach a few px past the collider while walking. If you change `baseSize`, set the size to `baseSize × 512 / 403`. The animation clock is `player.walkTime`. While the player is hit (`player.hitTimer`), the sprite gets a red tint.
+- **Player turret:** the nose tip is 560 px above the center of the 1254 px image, so at 46.1 px it lands 20.6 px from the center. That's `CONFIG.cockpitLength`, where shots come out. If you change the turret size, change `cockpitLength` to match (560 / 1254 × size). The muzzle flash (`SHOT.muzzleFlashSize`, 9.75) and recoil (`SHOT.recoil`, 2.4) are scaled to the turret.
 - Sprites are visual only. Collision still uses the shapes (the base square, the enemy circle, the wall boxes).

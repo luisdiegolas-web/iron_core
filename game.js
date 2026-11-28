@@ -18,6 +18,7 @@ const player = {
   baseAngle: 0,     // radians, direction the base faces
   cockpitAngle: 0,  // radians, direction the cockpit faces
   hitTimer: 0,      // > 0 while flashing red after taking a melee hit
+  walkTime: 0,      // seconds of continuous movement, drives the walk animation; 0 = idle
 
   // Attributes
   stats: {
@@ -160,6 +161,7 @@ function resetGame() {
   player.baseAngle = 0;
   player.cockpitAngle = 0;
   player.hitTimer = 0;
+  player.walkTime = 0;
 
   shots.length = 0;
   sparks.length = 0;
@@ -210,6 +212,9 @@ function update(dt) {
     player.baseAngle += angleDelta(player.baseAngle, target) * t;
   }
 
+  // Walk cycle plays while a move key is held and snaps to idle on release.
+  player.walkTime = dx !== 0 || dy !== 0 ? player.walkTime + dt : 0;
+
   // The enemy and walls are solid: push the player back out if they overlap.
   // Walls go last so the enemy can never shove the player into one.
   resolvePlayerEnemy();   // enemy.js
@@ -252,11 +257,13 @@ function drawBase() {
   ctx.translate(player.x, player.y);
   ctx.rotate(player.baseAngle);
 
-  // Sprite when loaded (sprites.js), tinted red while hit; the square stays
-  // as the fallback.
-  if (spriteReady(SPRITES.playerBase)) {
-    drawSprite(SPRITES.playerBase,
-      player.hitTimer > 0 ? { color: "#f85149", alpha: 0.6 } : null);
+  // Animated sprite when loaded (sprites.js), tinted red while hit; the
+  // square stays as the fallback.
+  const sprite = SPRITES.playerBase;
+  if (spriteReady(sprite)) {
+    drawSprite(sprite,
+      player.hitTimer > 0 ? { color: "#f85149", alpha: 0.6 } : null,
+      spriteFrameAt(sprite, player.walkTime));
     ctx.restore();
     return;
   }
