@@ -1,29 +1,60 @@
 html, body {
   margin: 0;
-  height: 100%;
-  overflow: hidden;
-  background: #0d1117;
+  min-height: 100%;
+  background: #010409;
   font-family: system-ui, sans-serif;
 }
 
-/* Page = top bar (controls help) | arena | bottom bar (stats).
-   The arena is only the canvas, so the bars never cover it. */
+/* Page = dev bar (help + debug) | stage (the game frame, centered) | dev bar (enemy + controls).
+   The dev bars are tooling, outside the game frame. */
 body {
   display: flex;
   flex-direction: column;
+  height: 100vh;
+}
+
+#stage {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  overflow: auto;    /* a window smaller than the frame scrolls instead of shrinking it */
+}
+
+/* The game frame: play area (canvas) + HUD panel on the right, fixed size and never
+   scaled. --arena-w / --arena-h / --hud-w are set from CONFIG in game.js. */
+#frame {
+  display: flex;
+  margin: auto;      /* centers the frame in the stage, both ways */
+  flex: none;
+  outline: 1px solid #30363d;
 }
 
 canvas {
   display: block;
-  flex: 1;
-  min-height: 0;
-  width: 100%;
+  width: var(--arena-w);
+  height: var(--arena-h);
   cursor: crosshair;
-  box-shadow: inset 0 0 0 1px #30363d; /* marks the arena edge */
 }
 
-#hud,
-#stats {
+#hud {
+  box-sizing: border-box;
+  width: var(--hud-w);
+  height: var(--arena-h);
+  padding: 14px;
+  background: #0b0f14;
+  border-left: 1px solid #30363d;
+  color: #c9d1d9;
+  font-size: 13px;
+  line-height: 1.6;
+  user-select: none;
+}
+
+#hud .bar {
+  flex: none;
+  margin: 2px 0 8px;
+}
+
+.devbar {
   flex: none;
   padding: 6px 14px;
   background: #010409;
@@ -33,27 +64,31 @@ canvas {
   user-select: none;
 }
 
-#hud {
-  border-bottom: 1px solid #30363d;
+#dev-top {
+  border-bottom: 1px solid #21262d;
 }
 
-.hud-keys {
+.help-keys {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 20px;
 }
 
-/* Bottom bar: Player | Enemy | controls, side by side. */
-#stats {
+/* Bottom dev bar: Enemy | controls, side by side. */
+#dev-bottom {
   display: flex;
   justify-content: center;
   align-items: stretch;
   gap: 16px;
-  border-top: 1px solid #30363d;
+  border-top: 1px solid #21262d;
 }
 
 .stat-group {
   width: 190px;
+}
+
+#hud .stat-group {
+  width: auto;
 }
 
 .stat-group + .stat-group {

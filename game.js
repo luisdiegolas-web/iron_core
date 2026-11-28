@@ -10,6 +10,11 @@ const CONFIG = {
   cockpitLength: 20.6,   // turret nose (muzzle) distance from center; matches the sprite's tip
   cockpitWidth: 16.3,    // fallback triangle base width
   gridSize: 48,
+
+  // Game frame: play area + HUD panel on its right, in grid cells. Fixed size, never scaled.
+  arenaCols: 24,
+  arenaRows: 12,
+  hudCols: 4,
 };
 
 const player = {
@@ -80,7 +85,9 @@ function rebuildWalls() {
 // Avoid a "stuck key" when the window loses focus mid-press.
 window.addEventListener("blur", () => keys.clear());
 
-canvas.addEventListener("mousemove", (e) => {
+// Tracked on the whole window so aiming keeps working with the cursor over the
+// HUD or outside the frame. Canvas pixels = arena units (the frame isn't scaled).
+window.addEventListener("mousemove", (e) => {
   const rect = canvas.getBoundingClientRect();
   mouse.x = e.clientX - rect.left;
   mouse.y = e.clientY - rect.top;
@@ -88,34 +95,28 @@ canvas.addEventListener("mousemove", (e) => {
 
 // ---------- Sizing ----------
 
-let width = 0;
-let height = 0;
+// The arena is a fixed size (CONFIG), independent of the window.
+const width = CONFIG.arenaCols * CONFIG.gridSize;
+const height = CONFIG.arenaRows * CONFIG.gridSize;
 
-let layoutW = 0;   // arena size the current level was built for
-let layoutH = 0;
+// Hands the frame size to the CSS (style.css reads these).
+const frameEl = document.getElementById("frame");
+frameEl.style.setProperty("--arena-w", `${width}px`);
+frameEl.style.setProperty("--arena-h", `${height}px`);
+frameEl.style.setProperty("--hud-w", `${CONFIG.hudCols * CONFIG.gridSize}px`);
 
-function resize() {
+// Matches the canvas's backing store to the screen's pixel density, so it stays
+// sharp on high-DPI screens and after browser zoom or a move to another monitor.
+// Checked every frame; only does work when the density changed.
+let canvasDpr = 0;
+
+function syncPixelRatio() {
   const dpr = window.devicePixelRatio || 1;
-  // The arena is the canvas only: the HUD and stats bars sit outside it.
-  width = canvas.clientWidth;
-  height = canvas.clientHeight;
+  if (dpr === canvasDpr) return;
+  canvasDpr = dpr;
   canvas.width = Math.round(width * dpr);
   canvas.height = Math.round(height * dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-  // The level is laid out around the arena's center, so whenever the arena
-  // changes size (including the first time it gets a real size — the page can
-  // load while it's still 0x0) the whole game resets for the new size.
-  if (width > 0 && height > 0 && (width !== layoutW || height !== layoutH)) {
-    const first = layoutW === 0;
-    layoutW = width;
-    layoutH = height;
-    resetGame();
-    if (first) {
-      mouse.x = width / 2 + 100;
-      mouse.y = height / 2;
-    }
-  }
 }
 
 
@@ -322,6 +323,7 @@ function drawAimLine() {
   ctx.restore();
 }
 
+// HUD (player, inside the frame) and the dev bar (enemy, outside it).
 const statsEl = {
   hpFill: document.getElementById("hp-fill"),
   hpText: document.getElementById("hp-text"),
@@ -408,6 +410,7 @@ let last = performance.now();
 function frame(now) {
   const dt = Math.min((now - last) / 1000, 0.05); // cap to avoid jumps after tab switches
   last = now;
+  syncPixelRatio();
   update(dt);
   render();
   requestAnimationFrame(frame);
@@ -415,9 +418,10 @@ function frame(now) {
 
 // Start once every script (shots.js included) has loaded.
 window.addEventListener("load", () => {
-  resize();
-  // Re-measure on window resizes and when the bars around the canvas change height.
-  new ResizeObserver(resize).observe(canvas);
+  syncPixelRatio();
+  resetGame();
+  mouse.x = width / 2 + 100;   // start aiming to the right
+  mouse.y = height / 2;
   last = performance.now();
   requestAnimationFrame(frame);
 });

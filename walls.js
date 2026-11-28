@@ -33,8 +33,8 @@ const LAYOUT = [
 const walls = [];
 const debris = [];
 
-// Builds the layout around the player's start position. Walls that would
-// fall outside the arena (small windows) are skipped.
+// Builds the layout around the player's start position (the arena's center).
+// Walls that would fall outside the arena are skipped, as a safety net.
 function buildWalls() {
   walls.length = 0;
   debris.length = 0;
