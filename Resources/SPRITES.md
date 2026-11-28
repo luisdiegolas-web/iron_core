@@ -20,6 +20,8 @@ Which image in `Resources/` draws which game object. The code side of this table
 | File | Notes |
 |---|---|
 | `Crimson Vanguard Quadruped Chassis.png` | Earlier single-image base, replaced by `base_move_sheet_v02.png`. |
+| `base_move_sheet.png` | Earlier version of the walk-cycle sheet, replaced by `base_move_sheet_v02.png`. |
+| `Crimson Vanguard Walker Joint Map.png` | Reference art for the walker's joints; not drawn in the game. |
 
 ## Backgrounds (`Resources/Backgrounds/`)
 
