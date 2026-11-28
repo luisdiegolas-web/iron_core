@@ -23,6 +23,7 @@ A dual-stick browser game on a 2D canvas: WASD drives a square base, the mouse a
 - `index.html` / `style.css`: the page is top dev bar (help and debug readout) | the game frame, centered | bottom dev bar (enemy stats, Start/Respawn). The frame holds the canvas (the arena) and the HUD panel on its right (player stats). The dev bars are tooling and sit outside the frame.
 
 ## Design rules
+- **Design decisions** (platform, frame and HUD layout, rooms, hosting, and what's still open) are logged in `docs/design-decisions.md`. The `design-decisions` skill reads it before design work and records new decisions there.
 - **Enemy behavior comes from the type's `attack`:** `"melee"` chases the player; anything else stays still (meant for ranged enemies later).
 - **Movement is separate:** `"ground"` follows the flow field and collides with walls; `"flying"` (planned) heads straight at the player and ignores walls.
 - **Enemy attributes** live in `type.stats` (`maxHp`, `damage`, `speed`). Each enemy gets its own copy in `enemy.stats`, so always read and change `enemy.stats`, never the type.

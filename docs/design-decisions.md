@@ -1,0 +1,179 @@
+# Design decisions
+
+The decision log for iron_core: what was chosen, why, and what else was considered.
+Code-level rules (load order, damage through `takeDamage()`, and so on) live in
+`CLAUDE.md`; this file records the *choices* behind the game's shape.
+
+**Status:** **Decided** is in effect. **Deferred** was discussed and parked on purpose.
+**Open** still needs a decision; ask before picking one.
+
+When a decision changes, edit its entry (keep the old choice under "Previously") rather
+than adding a contradicting one.
+
+---
+
+## D1. Platform: desktop browser only (for now)
+
+**Status:** Decided, 2026-11-28
+
+- The game targets desktop browsers with keyboard and mouse.
+- Tablets and phones are deferred; see [Deferred: tablet and phone support](#deferred-tablet-and-phone-support).
+
+**Why:** keeps the frame, HUD and input simple while the game takes shape.
+
+## D2. Game frame: fixed 1344×576, not scaled
+
+**Status:** Decided, 2026-11-28
+
+- One fixed-size frame holds the play area and the HUD.
+  - **Arena (play area):** 24×12 cells = 1152×576 px.
+  - **HUD:** 4×12 cells = 192×576 px, on the **right** of the arena.
+  - **Total:** 28×12 cells = 1344×576 px (7:3).
+- Cells are 48 px (`CONFIG.gridSize`). The sizes are set in `CONFIG`
+  (`arenaCols`, `arenaRows`, `hudCols`).
+- **The frame isn't scaled.** It's drawn 1:1 and centered in the window. A window
+  smaller than the frame scrolls.
+- The window size never affects the game: resizing doesn't reset or rebuild anything.
+- The canvas still matches the screen's pixel density (high-DPI screens, browser zoom).
+
+**Why:**
+- Background art needs a known, fixed size to be drawn for.
+- Before this, the arena was "whatever the window left over", so a resize rebuilt the
+  level and the same level looked different on different screens.
+- 7:3 suits a maximized desktop browser window, which is about 2:1 after the tabs and
+  address bar.
+
+**Alternatives considered:**
+- 1440×810 frame (30×15-cell play area + 90 px HUD strip): bigger rooms.
+- 1920×1080 frame (40×20 cells + 120 px HUD): too small on anything but big screens.
+- Scaling the frame evenly to fit the window: possible later; it would need the mouse
+  position divided by the scale and sprite art at about 2× its drawn size to stay sharp.
+
+## D3. Room border and doors
+
+**Status:** Decided, 2026-11-28
+
+- The 24×12 arena is the whole room. Its border is made of **wall objects** inside it,
+  not extra space around the frame.
+- **Doors are 2 cells wide.** With even cell counts (24×12) no single cell sits in the
+  middle of a wall, so a centered door spans the 2 middle cells.
+
+**Note:** the current level has no border walls yet; the player stops at the arena edge.
+
+## D4. HUD shows player info only
+
+**Status:** Decided, 2026-11-28
+
+- The HUD panel (inside the frame) shows the player's stats: HP bar, speed, armor.
+- Enemy stats are development info and go in the dev bar, not the HUD.
+- Later the HUD can hold things like the weapon and ammo.
+
+## D5. Dev tools stay outside the frame
+
+**Status:** Decided, 2026-11-28
+
+- **Top dev bar:** key help and the debug readout.
+- **Bottom dev bar:** enemy stats, the Start/Stop button and the Respawn toggle.
+- Neither is part of the game frame; both can be removed or hidden for a release
+  without touching the frame.
+
+## D6. Aiming works outside the arena
+
+**Status:** Decided, 2026-11-28
+
+- The mouse is tracked over the whole window, so the turret keeps following the cursor
+  when it's over the HUD or outside the frame.
+
+## D7. Hosting: GitHub Pages
+
+**Status:** Open (Pages not enabled yet)
+
+- The game is static files with relative paths, so it runs on GitHub Pages as is.
+- To enable: repo **Settings → Pages → Deploy from a branch → `main` / `(root)`**.
+  It would be served at `https://luisdiegolas-web.github.io/iron_core/`, and every push
+  to `main` updates it.
+- File names are case-sensitive on Pages (not on Windows): keep sprite names in
+  `sprites.js` matching the files exactly.
+- Pages on a private repo needs a paid plan, and the site is public either way.
+
+## D8. Custom domain
+
+**Status:** Open
+
+- Any domain you own can point at Pages; GitHub doesn't provide one.
+- **Subdomain** (for example `play.yourname.com`): a `CNAME` record to
+  `luisdiegolas-web.github.io`.
+- **Whole domain:** `A` records to `185.199.108.153`, `185.199.109.153`,
+  `185.199.110.153`, `185.199.111.153` (optionally `AAAA` to
+  `2606:50c0:8000::153` … `2606:50c0:8003::153`), plus a `www` CNAME.
+- Then set it in **Settings → Pages → Custom domain**, enforce HTTPS, and verify the
+  domain in the account settings so nobody else can claim it.
+- Use a personal domain, not one tied to a work account.
+
+## D9. Public repository
+
+**Status:** Decided (the repo is public)
+
+- Public means anyone can read, download and fork. Only the owner and invited
+  collaborators can push; outside changes arrive as pull requests that need merging.
+- Worth doing: two-factor authentication on the account, restrict or turn off the wiki
+  (public wikis are editable by any GitHub user by default), and optionally a ruleset on
+  `main` that blocks force-pushes and deletion.
+- Review pull requests before merging, especially anything under `.github/workflows/`.
+
+## D10. License
+
+**Status:** Open
+
+- No `LICENSE` file means "all rights reserved": people can view and fork on GitHub but
+  have no right to reuse the code or art.
+- Add a license only if reuse should be allowed. The art in `Resources/` may need
+  different terms from the code.
+
+## D11. Background art
+
+**Status:** Open (next topic)
+
+- **Tiled floor** (48 px tiles aligned to the grid): works with any wall layout, cheap
+  to make, easy to vary.
+- **One painted image per room** (1152×576): looks better, but is tied to that room's
+  wall layout.
+- The HUD panel (192×576) needs its own background art either way.
+
+---
+
+## Deferred: tablet and phone support
+
+Parked on 2026-11-28. Notes for when it comes back:
+
+**Frame size**
+- No single aspect ratio fits every device: phones are about 2.1:1 landscape, iPads
+  about 4:3, Android tablets 16:10. 16:9 sits in the middle.
+- What matters is how many cells are visible. On a phone (about 390 px tall) a 30×15
+  view gives about 23 px cells, too small. A 24×12 view gives about 29 px.
+- Bigger rooms on phones would need a camera that follows the player around a room
+  larger than the screen.
+- Portrait: show a "rotate your device" message instead of supporting it.
+
+**HUD**
+- Must be designed for the small screen: large text (about 28 px or more in game units),
+  bars and icons rather than rows of text.
+
+**Touch controls (dual joystick)**
+- Use Pointer Events. Each finger has its own `pointerId`, so two thumbs are tracked
+  independently.
+- Floating sticks: the left half of the screen moves, the right half aims; pushing the
+  aim stick past a small dead zone fires.
+- Set `touch-action: none` on the canvas, plus `user-select: none` and
+  `-webkit-touch-callout: none`. Keep touch zones away from the screen edges (iOS uses
+  them for system gestures).
+- iPhone Safari has no fullscreen or orientation lock for pages; a web app manifest
+  ("add to home screen") removes the browser bar. `navigator.vibrate()` works on
+  Android only.
+- The Gamepad API also works, for Bluetooth controllers.
+
+**Testing**
+- DevTools and the Browser pane only simulate one finger; dual-stick needs a real
+  device.
+- Serve on the network with `python -m http.server 8080 --bind 0.0.0.0` and open
+  `http://<PC's IP>:8080` on the device (Windows Firewall may need to allow port 8080).
