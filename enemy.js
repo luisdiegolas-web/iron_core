@@ -19,7 +19,7 @@ const ENEMY_TYPES = {
       damage: 15,          // before the player's armor (10% armor → 13.5 taken)
       speed: 140,          // px per second (player is 260)
     },
-    radius: 22,            // 44px across, same as the player, so it fits through 1-cell gaps
+    radius: 22,            // 44px across, so it fits through 1-cell gaps
     attackCooldown: 1.0,   // seconds between hits
     knockback: 260,        // bounce-back speed after landing a hit
     fill: "#da3633",

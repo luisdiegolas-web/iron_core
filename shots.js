@@ -13,10 +13,10 @@ const SHOT = {
   coreColor: "255, 250, 230",   // rgb
   glowColor: "255, 150, 50",    // rgb, matches the orange cockpit
   muzzleFlashTime: 0.07,
-  muzzleFlashSize: 16,
+  muzzleFlashSize: 9.75, // scaled with the turret sprite
   impactFlashTime: 0.12,
   impactFlashSize: 14,
-  recoil: 4,             // px the cockpit kicks back per shot
+  recoil: 2.4,           // px the cockpit kicks back per shot, scaled with the turret sprite
   recoilRecovery: 20,    // how fast it settles back
   sparksPerImpact: 7,
 };

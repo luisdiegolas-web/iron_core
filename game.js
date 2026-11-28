@@ -5,10 +5,10 @@ const ctx = canvas.getContext("2d");
 const debugEl = document.getElementById("debug");
 
 const CONFIG = {
-  baseSize: 44,          // square side length
+  baseSize: 55,          // collision square side length; the chassis sprite fits it
   baseTurnSpeed: 10,     // how fast the base turns to face its movement direction
-  cockpitLength: 34,     // triangle tip distance from center
-  cockpitWidth: 26,      // triangle base width
+  cockpitLength: 20.6,   // turret nose (muzzle) distance from center; matches the sprite's tip
+  cockpitWidth: 16.3,    // fallback triangle base width
   gridSize: 48,
 };
 
@@ -251,6 +251,15 @@ function drawBase() {
   ctx.save();
   ctx.translate(player.x, player.y);
   ctx.rotate(player.baseAngle);
+
+  // Sprite when loaded (sprites.js), tinted red while hit; the square stays
+  // as the fallback.
+  if (spriteReady(SPRITES.playerBase)) {
+    drawSprite(SPRITES.playerBase,
+      player.hitTimer > 0 ? { color: "#f85149", alpha: 0.6 } : null);
+    ctx.restore();
+    return;
+  }
 
   ctx.fillStyle = player.hitTimer > 0 ? "#f85149" : "#2f81f7"; // flashes red when hit
   ctx.strokeStyle = enemy && enemy.touching ? "#ffa198" : "#a5d6ff"; // outline turns red on contact
