@@ -75,6 +75,7 @@ function spawnEnemy(typeName) {
     touchTime: 0,      // drives the contact ring pulse
     attackTimer: 0,    // > 0 while the melee attack is cooling down
     spawnTimer: ENEMY_FX.spawnTime,
+    fall: null,        // { time, to } while falling into an open hole (holes.js)
   };
 }
 
@@ -94,6 +95,11 @@ function killEnemy() {
     life: SHOT.impactFlashTime * 2,
     maxLife: SHOT.impactFlashTime * 2,
   });
+  removeEnemy();
+}
+
+// The enemy is gone (destroyed, or finished falling): counts as a kill, respawn starts.
+function removeEnemy() {
   enemy = null;
   enemyKills++;
   respawnTimer = ENEMY_FX.respawnDelay;
@@ -105,7 +111,7 @@ function killEnemy() {
 // Tests the whole path, not just the end point, so fast bullets can't skip over it.
 // Returns the entry point { t, x, y } (t = 0..1 along the path), or null.
 function bulletHitsEnemy(x0, y0, x1, y1) {
-  if (!enemy) return null;
+  if (!enemy || enemy.fall) return null;   // shots fly over a falling enemy
   const dx = x1 - x0;
   const dy = y1 - y0;
   const fx = x0 - enemy.x;
@@ -193,6 +199,10 @@ function playerCircleContact(cx, cy, r) {
 // Player walked into the enemy: push the player out.
 function resolvePlayerEnemy() {
   if (!enemy) return;
+  if (enemy.fall) {
+    enemy.touching = false;
+    return;
+  }
   const c = playerCircleContact(enemy.x, enemy.y, enemy.radius);
   enemy.touching = c.touching;
   if (c.push) {
@@ -243,6 +253,17 @@ function updateEnemy(dt) {
   e.spawnTimer = Math.max(0, e.spawnTimer - dt);
   e.touchTime = e.touching ? e.touchTime + dt : 0;
 
+  // Falling into an open hole: drift to its middle, then it's gone. Finishes even
+  // if enemies are stopped mid-fall.
+  if (e.fall) {
+    e.fall.time += dt;
+    const t = 1 - Math.exp(-12 * dt);
+    e.x += (e.fall.to.x - e.x) * t;
+    e.y += (e.fall.to.y - e.y) * t;
+    if (fallProgress(e.fall.time) >= 1) removeEnemy();
+    return;
+  }
+
   if (!enemiesActive || e.spawnTimer > 0) return;
 
   e.attackTimer = Math.max(0, e.attackTimer - dt);
@@ -251,18 +272,13 @@ function updateEnemy(dt) {
   const drag = Math.exp(-ENEMY_FX.knockbackDrag * dt);
   e.vx *= drag;
   e.vy *= drag;
-  let mx = e.vx * dt;
-  let my = e.vy * dt;
-
   if (enemyBehavior(e.type) === "chase") {
     const dir = chaseDirection(e);
     if (dir) {
-      mx += dir.x * e.stats.speed * dt;
-      my += dir.y * e.stats.speed * dt;
+      e.x += dir.x * e.stats.speed * dt;
+      e.y += dir.y * e.stats.speed * dt;
     }
   }
-  e.x += mx;
-  e.y += my;
 
   // The enemy can't push the player around: it gets pushed back instead.
   const c = playerCircleContact(e.x, e.y, e.radius);
@@ -270,8 +286,24 @@ function updateEnemy(dt) {
     e.x += c.push.x;
     e.y += c.push.y;
   }
+
+  // Its own steps (and being pushed back off the player) never take it into an open
+  // hole (holes.js). Knockback comes after, so a hit can still drop it in.
+  if (e.type.movement === "ground") keepOutOfOpenHoles(e, e.radius);
+  e.x += e.vx * dt;
+  e.y += e.vy * dt;
   if (e.type.movement === "ground") resolveCircleWalls(e, e.radius);
   clampEnemyToArena(e);
+
+  // Ground enemies fall on touching an open hole (holes.js), e.g. knocked back into one.
+  if (e.type.movement === "ground") {
+    const hole = circleOpenHole(e.x, e.y, e.radius);
+    if (hole) {
+      e.fall = { time: 0, to: fallTarget(hole, e.x, e.y) };
+      e.touching = false;
+      return;
+    }
+  }
 
   e.touching = playerCircleContact(e.x, e.y, e.radius).touching;
 
@@ -295,10 +327,11 @@ function drawEnemy() {
   const e = enemy;
   const t = e.hitTimer / ENEMY_FX.hitFlashTime;          // 1 right after a hit → 0
   const grow = 1 - e.spawnTimer / ENEMY_FX.spawnTime;     // 0 → 1 while spawning in
-  const r = e.radius * (1 + ENEMY_FX.hitPulse * t) * (0.3 + 0.7 * grow);
+  const look = e.fall ? fallLook(fallProgress(e.fall.time)) : { scale: 1, alpha: 1 };
+  const r = e.radius * (1 + ENEMY_FX.hitPulse * t) * (0.3 + 0.7 * grow) * look.scale;
 
   ctx.save();
-  ctx.globalAlpha = 0.3 + 0.7 * grow;
+  ctx.globalAlpha = (0.3 + 0.7 * grow) * look.alpha;
 
   // Contact ring: pulses while the player is touching it.
   if (e.touching) {
@@ -329,7 +362,7 @@ function drawEnemy() {
 
 // HP bar above the enemy. Drawn after the player so it's never hidden under them.
 function drawEnemyHpBar() {
-  if (!enemy) return;
+  if (!enemy || enemy.fall) return;
   const e = enemy;
   const grow = 1 - e.spawnTimer / ENEMY_FX.spawnTime;
   const ratio = Math.max(0, e.stats.hp / e.stats.maxHp);
@@ -349,7 +382,7 @@ function drawEnemyHpBar() {
 function enemyStatus() {
   const run = enemiesActive ? "running" : "stopped";
   if (enemy) {
-    const state = enemy.spawnTimer > 0 ? "spawning" : !enemiesActive ? "idle" : "chasing";
+    const state = enemy.fall ? "falling" : enemy.spawnTimer > 0 ? "spawning" : !enemiesActive ? "idle" : "chasing";
     return `enemy ${state} hp ${Math.ceil(enemy.stats.hp)}/${enemy.stats.maxHp}  ` +
       `contact ${enemy.touching ? "YES" : "no"}  enemies ${run}  kills ${enemyKills}`;
   }

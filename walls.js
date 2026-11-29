@@ -36,9 +36,12 @@ function currentRoom() {
 // Warns about rooms named in the level map (or as the start) that have no room file
 // loaded, and floor characters that clash with the built-in cells.
 function checkLevel(level) {
-  for (const ch of Object.keys(level.floor || {})) {
+  for (const [ch, tile] of Object.entries(level.floor || {})) {
     if (ch in ROOM_CELLS && ROOM_CELLS[ch] !== "floor") {
       console.warn(`Level "${level.name}": floor tile "${ch}" clashes with the ${ROOM_CELLS[ch]} cell`);
+    }
+    if (tile.hole !== undefined && tile.hole !== "open" && tile.hole !== "bordered") {
+      console.warn(`Level "${level.name}": floor tile "${ch}" has hole "${tile.hole}"; use "open" or "bordered"`);
     }
   }
   const ids = new Set(level.map.join("").replace(/\./g, ""));
@@ -82,44 +85,68 @@ function makeWall(col, row, wc, hc, type) {
   };
 }
 
-// Builds the walls of the current room. Breakable cells stay 1x1 so each block
-// breaks on its own. Solid cells merge into rectangles (horizontal runs, then
-// identical runs on the rows below) so a wall draws as one block, not a row of tiles.
+// What a room cell character is: a built-in cell (ROOM_CELLS), a hole from the
+// level's floor tiles ("openHole" / "borderedHole", see holes.js), or floor.
+function cellKind(ch) {
+  if (ch in ROOM_CELLS) return ROOM_CELLS[ch];
+  const tile = (LEVELS[CONFIG.startLevel].floor || {})[ch];
+  if (tile && tile.hole === "open") return "openHole";
+  if (tile && tile.hole === "bordered") return "borderedHole";
+  return "floor";
+}
+
+// Merges the room cells where test(col, row) is true into rectangles: horizontal
+// runs first, then identical runs on the rows below (a run that's part of a longer
+// one below doesn't merge). Returns [{ col, row, cols, rows }] in cells.
+function mergeCells(room, test) {
+  const rows = Math.min(room.length, CONFIG.arenaRows);
+  const cols = CONFIG.arenaCols;
+  const used = room.map(() => new Array(cols).fill(false));
+  const free = (c, r) => c >= 0 && c < cols && !used[r][c] && test(c, r);
+  const out = [];
+
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      if (!free(c, r)) continue;
+      let c2 = c;     // run end (inclusive) on this row
+      while (free(c2 + 1, r)) c2++;
+      let r2 = r;     // grow down while the next row has the same run, not longer
+      const sameRun = (rr) => {
+        for (let cc = c; cc <= c2; cc++) if (!free(cc, rr)) return false;
+        return !free(c - 1, rr) && !free(c2 + 1, rr);
+      };
+      while (r2 + 1 < rows && sameRun(r2 + 1)) r2++;
+      for (let rr = r; rr <= r2; rr++) for (let cc = c; cc <= c2; cc++) used[rr][cc] = true;
+      out.push({ col: c, row: r, cols: c2 - c + 1, rows: r2 - r + 1 });
+    }
+  }
+  return out;
+}
+
+// Builds the walls (and holes) of the current room. Breakable cells stay 1x1 so
+// each block breaks on its own. Solid cells merge into rectangles so a wall draws
+// as one block, not a row of tiles.
 function buildWalls() {
   walls.length = 0;
   debris.length = 0;
   invalidateFloor();   // floor.js: the floor is redrawn for the (re)built room
   const room = currentRoom();
-  if (!room) return;   // checkLevel() already warned
+  if (!room) {         // checkLevel() already warned
+    buildHoles([]);
+    return;
+  }
   checkRoom(room);
-  const rows = Math.min(room.length, CONFIG.arenaRows);
-  const cols = CONFIG.arenaCols;
-  const cell = (c, r) => ROOM_CELLS[room[r][c]];
-  const used = room.map(() => new Array(cols).fill(false));
+  const kind = (c, r) => cellKind(room[r][c]);
 
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) {
-      if (used[r][c]) continue;
-      const type = cell(c, r);
-      if (type === "breakable") {
-        walls.push(makeWall(c, r, 1, 1, "breakable"));
-        used[r][c] = true;
-      } else if (type === "solid") {
-        let c2 = c;     // run end (inclusive) on this row
-        while (c2 + 1 < cols && !used[r][c2 + 1] && cell(c2 + 1, r) === "solid") c2++;
-        let r2 = r;     // grow down while the next row has the same run, not longer
-        const sameRun = (rr) => {
-          for (let cc = c; cc <= c2; cc++) if (used[rr][cc] || cell(cc, rr) !== "solid") return false;
-          const before = c > 0 && cell(c - 1, rr) === "solid" && !used[rr][c - 1];
-          const after = c2 + 1 < cols && cell(c2 + 1, rr) === "solid" && !used[rr][c2 + 1];
-          return !before && !after;
-        };
-        while (r2 + 1 < rows && sameRun(r2 + 1)) r2++;
-        for (let rr = r; rr <= r2; rr++) for (let cc = c; cc <= c2; cc++) used[rr][cc] = true;
-        walls.push(makeWall(c, r, c2 - c + 1, r2 - r + 1, "solid"));
-      }
+  for (const m of mergeCells(room, (c, r) => kind(c, r) === "solid")) {
+    walls.push(makeWall(m.col, m.row, m.cols, m.rows, "solid"));
+  }
+  for (let r = 0; r < Math.min(room.length, CONFIG.arenaRows); r++) {
+    for (let c = 0; c < CONFIG.arenaCols; c++) {
+      if (kind(c, r) === "breakable") walls.push(makeWall(c, r, 1, 1, "breakable"));
     }
   }
+  buildHoles(room);    // holes.js
 }
 
 // A few random crack lines per breakable block, revealed as it loses HP.
@@ -254,8 +281,13 @@ function circleWallPush(x, y, r, wall) {
   return { x: 0, y: bottom + r };
 }
 
+// Walls and bordered holes (holes.js) both block ground movement; shots only hit walls.
+function movementBlockers() {
+  return borderedHoles.length ? walls.concat(borderedHoles) : walls;
+}
+
 function resolveCircleWalls(obj, r) {
-  for (const w of walls) {
+  for (const w of movementBlockers()) {
     const p = circleWallPush(obj.x, obj.y, r, w);
     if (p) {
       obj.x += p.x;
@@ -299,7 +331,7 @@ function playerWallPush(wall) {
 
 function resolvePlayerWalls() {
   // Nearest walls first, so sliding along a row of blocks doesn't snag on the seams.
-  const byDistance = walls
+  const byDistance = movementBlockers()
     .map((w) => ({ w, d: Math.hypot(player.x - (w.x + w.w / 2), player.y - (w.y + w.h / 2)) }))
     .sort((a, b) => a.d - b.d);
   for (const { w } of byDistance) {

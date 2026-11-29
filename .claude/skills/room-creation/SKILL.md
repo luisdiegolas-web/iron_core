@@ -14,7 +14,7 @@ check a room.
 1. Read `docs/room-creation.md`.
 2. Also use the `design-decisions` skill: rooms follow D3 (border walls, 2-cell doors),
    D12 (holes) and D13 (rooms and levels as matrices). If the user asks for something
-   that's only planned there (holes, doors), say it isn't implemented yet and ask before
+   that's only planned there (doors), say it isn't implemented yet and ask before
    building it.
 3. Follow the guide's checklist for the change: the room's size (12×24), its border
    walls, clear spawn points, the `<script>` tags in `index.html` (level file before its

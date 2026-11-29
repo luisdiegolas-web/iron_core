@@ -70,6 +70,24 @@ LEVELS.mylevel = {
   part of the tile.
 - Without a `floor` entry the level has no tiles, and the floor is plain dark.
 
+### Holes
+
+A hole is a floor tile with a `hole` setting (D12):
+
+```js
+"o": { file: "01_rounded_shaft_512.png", dimension: 2, hole: "open" },
+"O": { file: "guardrail_open_shaft_01_512.png", dimension: 2, hole: "bordered" },
+```
+
+- **`open`**: touching it means falling. The player dies; an enemy knocked in by a hit
+  dies too. Use the `*_shaft_512.png` tiles (rim only).
+- **`bordered`**: the guardrail blocks movement like a wall. Use the
+  `guardrail_open_shaft_*_512.png` tiles.
+- Shots fly over both, and enemies route around both.
+- Each shaft tile is a complete pit with its own rim, so paint a hole as **exactly one
+  tile**: a 2×2 block starting on an even column and row at dimension 2. Two shaft
+  tiles side by side show a rim through the middle.
+
 ## Room ids
 
 - **Use uppercase letters `A`–`Z` and digits `0`–`9`.** That gives 36 rooms per level.
@@ -110,11 +128,10 @@ LEVELS.mylevel.rooms.A = [
 | others | Floor | Any extra floor character from the level's `floor` tiles, like `,`. |
 | `#` | Solid wall | Indestructible. Neighbouring `#` cells merge into rectangles, so a wall draws as one block. |
 | `x` | Breakable wall | Always a separate 1×1 block, so each one breaks on its own. |
+| level's holes | Hole | Floor tiles with `hole: "open"` or `"bordered"`, like `o` and `O` in the sandbox. See [Holes](#holes). |
 
-**Not implemented yet** (don't use them; their characters are chosen when they are):
-- Open hole: no border, the player can walk in and fall (D12).
-- Bordered hole: can't be crossed (D12).
-- Door: 2 cells wide (D3).
+**Not implemented yet:** doors, 2 cells wide (D3). Their character is chosen when
+they're implemented.
 
 An unknown character logs a console warning and is treated as floor.
 
@@ -123,13 +140,14 @@ An unknown character logs a console warning and is treated as floor.
 - **Walls on every border** (D3). Doors will be gaps in the border, 2 cells wide;
   with 24×12 cells, a centered door uses columns 11–12 (top/bottom) or rows 5–6
   (left/right).
-- **Keep the spawn points clear.** They're fixed positions for now, not cells in the
-  room:
+- **Keep the spawn points clear**, of walls and of holes. They're fixed positions for
+  now, not cells in the room:
   - Player: the arena center, covering cells columns 11–12, rows 5–6.
   - Enemy: x 836, y 168, covering cells columns 16–17, row 3.
 - **Leave gaps of at least 1 cell** where enemies should get through: the melee enemy is
   44 px across, so it fits a 1-cell gap; the player's base is 55 px, so the player needs
-  2 cells.
+  2 cells. That counts holes too: next to an open hole a 1-cell gap is a death trap for
+  the player.
 - Solid blocks that touch each other merge only when they form a rectangle; an L-shape
   becomes two blocks with a visible seam between them.
 
@@ -159,7 +177,8 @@ Only the `start` room is played for now; moving between rooms comes with doors.
   - `room "B" isn't loaded (missing room-B.js?)`: a room named in the map with no
     file loaded, or its `<script>` tag is missing or comes before `level.js`.
 - Other warnings: `Floor tile not found: ...` (a wrong file name in `floor`) and
-  `floor tile "#" clashes with the solid cell` (a floor character that's a built-in one).
+  `floor tile "#" clashes with the solid cell` (a floor character that's a built-in one),
+  and `has hole "..."; use "open" or "bordered"` (a misspelled hole setting).
 - The `walls N` count in the debug readout shows how many wall blocks were built.
 - **G** shows the grid lines over the floor, to check where tiles and walls fall.
 - **B** rebuilds the room's walls (restores broken ones). It uses the room already in

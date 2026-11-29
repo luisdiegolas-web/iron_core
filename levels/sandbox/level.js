@@ -7,6 +7,8 @@
 //   floor — floor tiles: which image each floor character draws (files in Resources/Tiles/).
 //           dimension = how many cells per side one tile image covers (2 = 2x2 cells).
 //           "." is the default floor, also drawn under walls.
+//           hole = "open" (fall in on touch) or "bordered" (guardrail, can't be crossed);
+//           see holes.js.
 //   rooms — filled in by the room files.
 
 LEVELS.sandbox = {
@@ -20,6 +22,8 @@ LEVELS.sandbox = {
   floor: {
     ".": { file: "04_armored_floor_512.png", dimension: 2 },
     ",": { file: "05_metal_grating_512.png", dimension: 2 },
+    "o": { file: "01_rounded_shaft_512.png", dimension: 2, hole: "open" },
+    "O": { file: "guardrail_open_shaft_01_512.png", dimension: 2, hole: "bordered" },
   },
 
   rooms: {},

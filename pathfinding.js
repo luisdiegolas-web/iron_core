@@ -3,13 +3,20 @@
 // flood outward from the player's cell (a "flow field"): every reachable cell learns
 // how many steps it is from the player. An enemy just steps to whichever neighboring
 // cell is closer. Destroyed walls open new routes immediately because the grid is
-// rebuilt from the current wall list every time.
-// Uses globals from game.js / walls.js (CONFIG, width, height, walls, segmentHitsBox).
+// rebuilt from the current wall list every time. Holes (holes.js) block cells too,
+// both kinds: enemies route around them rather than fall in.
+// Uses globals from game.js / walls.js / holes.js (CONFIG, width, height, walls,
+// openHoles, borderedHoles, segmentHitsBox).
+
+// Everything ground enemies route around: walls and both kinds of hole.
+function navObstacles() {
+  return walls.concat(openHoles, borderedHoles);
+}
 
 const nav = {
   cols: 0,
   rows: 0,
-  blocked: new Uint8Array(0), // 1 = a wall covers this cell
+  blocked: new Uint8Array(0), // 1 = a wall or hole covers this cell
   dist: new Int32Array(0),    // steps to the player's cell, -1 = unreachable
   queue: new Int32Array(0),
 };
@@ -47,7 +54,7 @@ function buildNavGrid() {
     nav.queue = new Int32Array(n);
   }
   nav.blocked.fill(0);
-  for (const w of walls) {
+  for (const w of navObstacles()) {
     const c0 = Math.floor(w.x / G);
     const c1 = Math.ceil((w.x + w.w) / G) - 1;
     const r0 = Math.floor(w.y / G);
@@ -114,9 +121,9 @@ function flowTarget(x, y, tx, ty) {
 }
 
 // Can a circle of radius r travel in a straight line from (x0,y0) to (x1,y1)
-// without touching any wall? (Walls are grown by r, then we test the center line.)
+// without touching any wall or hole? (They're grown by r, then we test the center line.)
 function hasClearPath(x0, y0, x1, y1, r) {
-  for (const w of walls) {
+  for (const w of navObstacles()) {
     const grown = { x: w.x - r, y: w.y - r, w: w.w + 2 * r, h: w.h + 2 * r };
     if (segmentHitsBox(x0, y0, x1, y1, grown)) return false;
   }

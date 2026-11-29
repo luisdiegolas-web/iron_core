@@ -34,8 +34,33 @@ Floor tiles aren't in `SPRITES`: each level picks its own in `level.js` (`floor`
 | `03_glass_floor_512.png` | 512×512 | Not used yet |
 | `04_armored_floor_512.png` | 512×512 | Sandbox, `.` (default floor), dimension 2 |
 | `05_metal_grating_512.png` | 512×512 | Sandbox, `,`, dimension 2 |
+| `06_simple_armored_floor_512.png` | 512×512 | Not used yet (calmer version of 04) |
+| `07_simple_maintenance_hatch_512.png` | 512×512 | Not used yet |
+| `08_simple_grating_512.png` | 512×512 | Not used yet |
+| `09_simple_glass_floor_512.png` | 512×512 | Not used yet |
+| `10_simple_coolant_floor_512.png` | 512×512 | Not used yet |
 
-The 1024×1024 files in the same folder (Spanish names) aren't used.
+### Hole tiles
+
+Transparent in the middle; what shows through is the dark background for now.
+
+| File | Size | Kind | Used by |
+|---|---|---|---|
+| `01_rounded_shaft_512.png` | 512×512 | Open (rim only) | Sandbox, `o`, dimension 2 |
+| `02_reinforced_shaft_512.png` | 512×512 | Open | Not used yet |
+| `03_thin_shaft_512.png` | 512×512 | Open | Not used yet |
+| `04_vented_shaft_512.png` | 512×512 | Open | Not used yet |
+| `05_angular_shaft_512.png` | 512×512 | Open | Not used yet |
+| `guardrail_open_shaft_01_512.png` | 512×512 | Bordered (guardrail) | Sandbox, `O`, dimension 2 |
+| `guardrail_open_shaft_02_512.png` … `_05_512.png` | 512×512 | Bordered | Not used yet |
+
+### Originals
+
+The 1254×1254 files are the originals: the five Spanish-named floors, `06`–`10`
+without `_512`, and `guardrail_open_shaft_01`–`05` without `_512`. The `_512` copies
+were made from them (high-quality bicubic, transparency kept). The game uses only the
+`_512` files. The guardrail originals' frames are about 99% opaque (alpha 251–253), and
+some corners are partly transparent.
 
 ## Backgrounds (`Resources/Backgrounds/`)
 

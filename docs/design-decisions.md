@@ -181,11 +181,26 @@ same size).
     crossed.
 - Holes are cells of the room matrix (D13), aligned to the grid like walls.
 
+**Details** (decided 2026-11-29):
+- **A hole is a floor tile with a `hole` setting** in the level's `floor` tiles
+  (`hole: "open"` or `hole: "bordered"`), so each level picks its own shaft art and
+  characters. The sandbox uses `o` (open shaft) and `O` (guardrail shaft).
+- **Falling happens on touch:** any overlap between the player's base and an open hole
+  kills the player. The hole's outer 8 px count as floor, matching the rim in the shaft
+  art.
+- **Shots fly over** both kinds of hole.
+- **Enemies can fall** into open holes; it counts as a kill. **Pathfinding avoids**
+  both kinds, and an enemy's own walking stops at an open hole's edge. What drops an
+  enemy in is knockback: shots, and the recoil after its own melee hit (so an enemy
+  attacking a player who stands at a shaft's edge can bounce in).
+- **What shows through** a hole is the dark background until the painted deep layer
+  exists (D11).
+- Each hole tile is a complete pit with its own rim, so one hole is one tile
+  (2×2 cells at dimension 2). Bigger or irregular holes would need edge and corner
+  tiles.
+
 **Still open:**
-- Whether shots fly over holes (suggested: yes, both kinds).
-- What happens to enemies at an open hole: avoid it in pathfinding, or can they fall too.
 - The planned `"flying"` enemies presumably ignore holes.
-- The cell characters for both kinds (chosen when they're implemented).
 
 ## D13. Rooms and levels as matrices
 

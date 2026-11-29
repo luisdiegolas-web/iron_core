@@ -136,15 +136,26 @@ function angleDelta(from, to) {
 const DEATH_TIME = 1.0;   // seconds the game freezes on the burst before resetting
 let playerDead = false;
 let deathTimer = 0;
+let deathCause = "destroyed";   // "destroyed" (HP ran out) or "fell" (into an open hole)
+let fallTo = null;              // where a falling player drifts to (holes.js, fallTarget)
 
-function killPlayer() {
+// Pass the open hole when the player fell in: no explosion, a fall animation instead.
+function killPlayer(hole = null) {
   playerDead = true;
   deathTimer = DEATH_TIME;
+  firing = false;
+  if (hole) {
+    deathCause = "fell";
+    fallTo = fallTarget(hole, player.x, player.y);
+    player.stats.hp = 0;
+    return;
+  }
+  deathCause = "destroyed";
+  fallTo = null;
   const s = CONFIG.baseSize;
   spawnDebris(player.x - s / 2, player.y - s / 2, s, s, "#2f81f7", "#a5d6ff", 24);
   spawnDebris(player.x - s / 4, player.y - s / 4, s / 2, s / 2, "#f0883e", "#ffd8b5", 8);
   flashes.push({ kind: "impact", x: player.x, y: player.y, life: 0.35, maxLife: 0.35 });
-  firing = false;
 }
 
 // Back to the exact state the page loads in, with enemies stopped.
@@ -152,6 +163,8 @@ function killPlayer() {
 function resetGame() {
   playerDead = false;
   deathTimer = 0;
+  deathCause = "destroyed";
+  fallTo = null;
 
   const s = player.stats;
   s.hp = s.maxHp;
@@ -183,6 +196,11 @@ function update(dt) {
   // Dead: everything freezes except effects and shots already in flight.
   if (playerDead) {
     deathTimer = Math.max(0, deathTimer - dt);
+    if (fallTo) {   // falling: drift toward the middle of the hole
+      const t = 1 - Math.exp(-12 * dt);
+      player.x += (fallTo.x - player.x) * t;
+      player.y += (fallTo.y - player.y) * t;
+    }
     updateWalls(dt);
     updateShots(dt);
     if (deathTimer === 0) resetGame();
@@ -219,6 +237,11 @@ function update(dt) {
   resolvePlayerEnemy();   // enemy.js
   resolvePlayerWalls();   // walls.js
   clampToArena();
+  const hole = playerOpenHole();   // holes.js: touching an open hole means falling
+  if (hole) {
+    killPlayer(hole);
+    return;
+  }
   updateWalls(dt);
   updateEnemy(dt);        // AI, melee attack, respawn
   player.hitTimer = Math.max(0, player.hitTimer - dt);
@@ -363,6 +386,21 @@ function renderStats() {
   }
 }
 
+// The player shrinking and fading into a hole (holes.js, fallLook).
+function drawFallingPlayer() {
+  const p = fallProgress(DEATH_TIME - deathTimer);
+  if (p >= 1) return;
+  const { scale, alpha } = fallLook(p);
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.translate(player.x, player.y);
+  ctx.scale(scale, scale);
+  ctx.translate(-player.x, -player.y);
+  drawBase();
+  drawCockpit();
+  ctx.restore();
+}
+
 function drawDeathLabel() {
   const a = Math.min(1, (deathTimer / DEATH_TIME) * 1.5); // holds, then fades out
   ctx.save();
@@ -371,7 +409,7 @@ function drawDeathLabel() {
   ctx.textBaseline = "middle";
   ctx.fillStyle = "#f85149";
   ctx.font = "bold 40px system-ui, sans-serif";
-  ctx.fillText("DESTROYED", width / 2, height / 2 - 70);
+  ctx.fillText(deathCause === "fell" ? "FELL" : "DESTROYED", width / 2, height / 2 - 70);
   ctx.fillStyle = "#c9d1d9";
   ctx.font = "14px system-ui, sans-serif";
   ctx.fillText("restarting…", width / 2, height / 2 - 38);
@@ -389,6 +427,8 @@ function render() {
   if (!playerDead) {
     drawBase();
     drawCockpit();
+  } else if (deathCause === "fell") {
+    drawFallingPlayer();
   }
   drawEnemyHpBar();
   drawShots();
