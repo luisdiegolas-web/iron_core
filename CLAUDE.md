@@ -8,7 +8,7 @@ A dual-stick browser game on a 2D canvas: WASD drives a square base, the mouse a
 
 ## How the scripts fit together
 - These are classic `<script>` tags, not modules, so every top-level name is a global shared across files.
-- **Load order (in `index.html`) matters:** `sprites.js` → `game.js` → `shots.js` → `walls.js` → each level's `level.js` then its `room-<id>.js` files → `pathfinding.js` → `enemy.js`.
+- **Load order (in `index.html`) matters:** `sprites.js` → `game.js` → `shots.js` → `walls.js` → `floor.js` → each level's `level.js` then its `room-<id>.js` files → `pathfinding.js` → `enemy.js`.
   - Code may call another file's functions while running (inside functions).
   - Code must not use them at load time (top-level statements), unless that file is earlier in the order.
 - The loop starts on the window `load` event (bottom of `game.js`), after every script has loaded. The first `resetGame()` runs there too.
@@ -19,6 +19,7 @@ A dual-stick browser game on a 2D canvas: WASD drives a square base, the mouse a
 - `shots.js`: firing and shot visuals (glow, trail, muzzle flash, sparks). Tuning is in `SHOT`, including `damage`.
 - `walls.js`: the `LEVELS` registry and room cell characters (`ROOM_CELLS`), building walls from the current room's matrix (`buildWalls()`), solid and breakable walls, segment-vs-box and circle-vs-box collision, and debris (`spawnDebris()`).
 - `levels/<level>/`: `level.js` registers the level in `LEVELS` with its level map; each `room-<id>.js` adds one room matrix to it (`<id>` is the room's character in the map). Each file needs a `<script>` tag in `index.html`. `levels/sandbox/` is the single-room testing sandbox; `CONFIG.startLevel` picks the level. How to create levels and rooms: `docs/room-creation.md` (the `room-creation` skill).
+- `floor.js`: the tiled floor layer. Loads tile images from `Resources/Tiles/`, draws the current room's floor once into a cache (`floorCache`), and redraws it only when the room is rebuilt, a tile loads, or the pixel density changes (`invalidateFloor()`).
 - `pathfinding.js`: the flow field over the 48px grid, rebuilt from `walls` every frame, plus `hasClearPath()` line-of-sight.
 - `enemy.js`: `ENEMY_TYPES` (data per type), one enemy at a time, spawn/death/respawn, chase AI, melee attack, and the Start/Stop and Respawn controls.
 - `index.html` / `style.css`: the page is top dev bar (help and debug readout) | the game frame, centered | bottom dev bar (enemy stats, Start/Respawn). The frame holds the canvas (the arena) and the HUD panel on its right (player stats). The dev bars are tooling and sit outside the frame.
@@ -34,7 +35,7 @@ A dual-stick browser game on a 2D canvas: WASD drives a square base, the mouse a
 - **The room's border is made of wall objects** inside the arena, not extra space around it. Doors are 2 cells wide.
 - **The HUD shows player info only.** Enemy and debug info goes in the dev bars.
 - **Any player death goes through `resetGame()`**, which leaves enemies stopped.
-- **Debug keys:** K (take 20 damage), R (restore HP), B (rebuild the room's walls), P (toggle respawn).
+- **Debug keys:** K (take 20 damage), R (restore HP), B (rebuild the room's walls), G (toggle grid lines), P (toggle respawn).
 
 ## Testing
 - There's no test suite. Changes are checked in the Browser pane with frame-stepped tests and screenshots.

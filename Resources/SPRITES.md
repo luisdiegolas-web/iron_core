@@ -23,6 +23,20 @@ Which image in `Resources/` draws which game object. The code side of this table
 | `base_move_sheet.png` | Earlier version of the walk-cycle sheet, replaced by `base_move_sheet_v02.png`. |
 | `Crimson Vanguard Walker Joint Map.png` | Reference art for the walker's joints; not drawn in the game. |
 
+## Floor tiles (`Resources/Tiles/`)
+
+Floor tiles aren't in `SPRITES`: each level picks its own in `level.js` (`floor`), and `floor.js` draws them. See `docs/room-creation.md`.
+
+| File | Size | Used by |
+|---|---|---|
+| `01_coolant_walkway_512.png` | 512×512 | Not used yet |
+| `02_maintenance_hatch_512.png` | 512×512 | Not used yet |
+| `03_glass_floor_512.png` | 512×512 | Not used yet |
+| `04_armored_floor_512.png` | 512×512 | Sandbox, `.` (default floor), dimension 2 |
+| `05_metal_grating_512.png` | 512×512 | Sandbox, `,`, dimension 2 |
+
+The 1024×1024 files in the same folder (Spanish names) aren't used.
+
 ## Backgrounds (`Resources/Backgrounds/`)
 
 None yet.

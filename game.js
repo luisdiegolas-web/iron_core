@@ -64,13 +64,14 @@ window.addEventListener("keydown", (e) => {
 window.addEventListener("keyup", (e) => keys.delete(e.code));
 
 // P = toggle enemy respawn.
-// Debug: K = take 20 damage, R = restore full HP, B = rebuild walls.
+// Debug: K = take 20 damage, R = restore full HP, B = rebuild walls, G = toggle grid lines.
 window.addEventListener("keydown", (e) => {
   if (e.repeat) return;
   if (e.code === "KeyP") setRespawnEnabled(!respawnEnabled);
   if (e.code === "KeyK") takeDamage(20);
   if (e.code === "KeyR") player.stats.hp = player.stats.maxHp;
   if (e.code === "KeyB") rebuildWalls();
+  if (e.code === "KeyG") showGrid = !showGrid;
 });
 
 // Rebuilds the room's walls (restores broken ones), keeping the player where they are.
@@ -113,6 +114,7 @@ function syncPixelRatio() {
   canvas.width = Math.round(width * dpr);
   canvas.height = Math.round(height * dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  invalidateFloor();   // floor.js: redraw the floor at the new density
 }
 
 
@@ -233,8 +235,10 @@ function update(dt) {
 
 // ---------- Render ----------
 
+let showGrid = false;   // debug grid lines over the floor (G)
+
 function drawGrid() {
-  ctx.strokeStyle = "#161b22";
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.18)";
   ctx.lineWidth = 1;
   ctx.beginPath();
   for (let x = 0; x <= width; x += CONFIG.gridSize) {
@@ -377,7 +381,8 @@ function drawDeathLabel() {
 function render() {
   ctx.fillStyle = "#0d1117";
   ctx.fillRect(0, 0, width, height);
-  drawGrid();
+  drawFloor();            // floor.js
+  if (showGrid) drawGrid();
   if (!playerDead) drawAimLine();
   drawWalls();
   drawEnemy();

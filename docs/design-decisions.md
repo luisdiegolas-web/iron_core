@@ -143,12 +143,25 @@ The sandbox room (`levels/sandbox/room-A.js`) has border walls on all four sides
   3. Wall objects (D3), then actors and effects.
 - Art is drawn 1:1 (D2), so make it at 2× for high-density screens: 2304×1152 for the
   deep layer, 96 px for floor tiles.
+- **Floor tiles** (decided 2026-11-29):
+  - Each level maps floor characters to tile images in `level.js` (`floor`), with files
+    in `Resources/Tiles/`. `.` is the default floor, also drawn under walls; other
+    characters (like `,`) add more floor tiles.
+  - **Each tile sets its own `dimension`:** how many cells per side one tile image covers.
+    Tiles are anchored to the room grid, so a block of `dimension`×`dimension` cells
+    starting on a multiple of `dimension` shows one whole tile.
+  - The tiles in use are the 512×512 ones, at dimension 2 (96 px): the sandbox uses
+    `04_armored_floor_512.png` for `.` and `05_metal_grating_512.png` for `,`.
+  - The debug grid lines are hidden by default; **G** shows them over the floor.
 
 **Why:** holes (D12) change the floor's shape from room to room, which tiles handle
 naturally; the deep layer is independent of the layout, so a painted image costs little.
 
 **Alternatives considered:** one painted image per room for the floor (looks better, but
-must be repainted for every layout); a tiled deep layer.
+must be repainted for every layout); a tiled deep layer. For tile size: one tile per
+48 px cell (the 512 px art shrinks about 10× and its heavy frames make a busy
+checkerboard); one dimension per level instead of per tile (simpler, but every tile the
+same size).
 
 **Still open:**
 - Painted decals over the floor tiles (stains, panels, cables) to break up repetition.
@@ -179,8 +192,9 @@ must be repainted for every layout); a tiled deep layer.
 **Status:** Decided, 2026-11-28
 
 - **A room** is a matrix of `CONFIG.arenaRows` × `CONFIG.arenaCols` (12×24) cells, one
-  character per cell. Current characters: `.` floor, `#` solid wall, `x` breakable wall.
-  Holes (D12) and doors (D3) get their characters when they're implemented.
+  character per cell. Built-in characters: `.` floor, `#` solid wall, `x` breakable wall.
+  Each level can add its own floor characters with their tiles (D11). Holes (D12) and
+  doors (D3) get their characters when they're implemented.
 - **A level** has its own matrix, the level map: one character per room slot, `.` for
   an empty slot. It describes how the level's rooms are laid out.
 - **Each level and each room is its own file**, in a folder per level:

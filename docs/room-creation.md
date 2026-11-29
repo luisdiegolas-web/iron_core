@@ -39,6 +39,13 @@ LEVELS.mylevel = {
     ".CD",
   ],
 
+  // Floor tiles: which image each floor character draws (files in Resources/Tiles/).
+  // dimension = how many cells per side one tile image covers.
+  floor: {
+    ".": { file: "04_armored_floor_512.png", dimension: 2 },   // default floor
+    ",": { file: "05_metal_grating_512.png", dimension: 2 },
+  },
+
   rooms: {},
 };
 ```
@@ -46,6 +53,22 @@ LEVELS.mylevel = {
 - The level key (`mylevel`) is what `CONFIG.startLevel` names, and should match the folder
   name.
 - Keep the map rectangular: every row the same length, padded with `.`.
+
+### Floor tiles
+
+- `floor` maps each floor character to a tile image in `Resources/Tiles/` and its
+  `dimension`: how many cells per side the image covers. Use the 512×512 tiles;
+  dimension 2 draws each one at 96 px (2×2 cells).
+- **`.` is required** and is the default floor. It's also drawn under walls (so a
+  destroyed breakable wall leaves floor) and under unknown characters.
+- Other floor characters are free to choose, but not `#`, `x` or any other built-in
+  cell (the game warns about a clash). Suggested: `,` `:` `;` `-` `~` `=`.
+- **Tiles are anchored to the room grid.** Cell (column, row) shows part
+  (column % dimension, row % dimension) of its tile. For whole tiles at dimension 2,
+  paint each floor character in 2×2 blocks starting on an even column and an even row
+  (counting from 0). A block that's off that grid, or a single cell, shows a cut-off
+  part of the tile.
+- Without a `floor` entry the level has no tiles, and the floor is plain dark.
 
 ## Room ids
 
@@ -83,7 +106,8 @@ LEVELS.mylevel.rooms.A = [
 
 | Char | Cell | Notes |
 |---|---|---|
-| `.` | Floor | |
+| `.` | Floor | The level's default floor tile. |
+| others | Floor | Any extra floor character from the level's `floor` tiles, like `,`. |
 | `#` | Solid wall | Indestructible. Neighbouring `#` cells merge into rectangles, so a wall draws as one block. |
 | `x` | Breakable wall | Always a separate 1×1 block, so each one breaks on its own. |
 
@@ -134,6 +158,9 @@ Only the `start` room is played for now; moving between rooms comes with doors.
   - `unknown cell "?"`: a character that isn't in the table.
   - `room "B" isn't loaded (missing room-B.js?)`: a room named in the map with no
     file loaded, or its `<script>` tag is missing or comes before `level.js`.
+- Other warnings: `Floor tile not found: ...` (a wrong file name in `floor`) and
+  `floor tile "#" clashes with the solid cell` (a floor character that's a built-in one).
 - The `walls N` count in the debug readout shows how many wall blocks were built.
+- **G** shows the grid lines over the floor, to check where tiles and walls fall.
 - **B** rebuilds the room's walls (restores broken ones). It uses the room already in
   memory, so after editing a room file, reload the page.

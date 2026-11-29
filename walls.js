@@ -18,7 +18,8 @@ const WALL = {
 // Each room is a matrix: CONFIG.arenaRows strings of CONFIG.arenaCols characters.
 const LEVELS = {};
 
-// What each room cell character means. Anything else is treated as floor (with a warning).
+// What each room cell character means. A level can add more floor characters with
+// its own tiles (level.floor, see floor.js). Anything else is treated as floor (with a warning).
 const ROOM_CELLS = {
   ".": "floor",
   "#": "solid",
@@ -32,8 +33,14 @@ function currentRoom() {
   return level.rooms[level.start];
 }
 
-// Warns about rooms named in the level map (or as the start) that have no room file loaded.
+// Warns about rooms named in the level map (or as the start) that have no room file
+// loaded, and floor characters that clash with the built-in cells.
 function checkLevel(level) {
+  for (const ch of Object.keys(level.floor || {})) {
+    if (ch in ROOM_CELLS && ROOM_CELLS[ch] !== "floor") {
+      console.warn(`Level "${level.name}": floor tile "${ch}" clashes with the ${ROOM_CELLS[ch]} cell`);
+    }
+  }
   const ids = new Set(level.map.join("").replace(/\./g, ""));
   ids.add(level.start);
   for (const id of ids) {
@@ -43,6 +50,7 @@ function checkLevel(level) {
 
 // Checks a room's size and characters; logs what's wrong rather than failing.
 function checkRoom(room) {
+  const floorTiles = LEVELS[CONFIG.startLevel].floor || {};
   if (room.length !== CONFIG.arenaRows) {
     console.warn(`Room has ${room.length} rows, expected ${CONFIG.arenaRows}`);
   }
@@ -51,7 +59,7 @@ function checkRoom(room) {
       console.warn(`Room row ${r} has ${row.length} cells, expected ${CONFIG.arenaCols}`);
     }
     for (const ch of row) {
-      if (!(ch in ROOM_CELLS)) console.warn(`Room row ${r}: unknown cell "${ch}", using floor`);
+      if (!(ch in ROOM_CELLS) && !(ch in floorTiles)) console.warn(`Room row ${r}: unknown cell "${ch}", using floor`);
     }
   });
 }
@@ -80,6 +88,7 @@ function makeWall(col, row, wc, hc, type) {
 function buildWalls() {
   walls.length = 0;
   debris.length = 0;
+  invalidateFloor();   // floor.js: the floor is redrawn for the (re)built room
   const room = currentRoom();
   if (!room) return;   // checkLevel() already warned
   checkRoom(room);
