@@ -4,20 +4,7 @@ const canvas = document.getElementById("game");
 const ctx = canvas.getContext("2d");
 const debugEl = document.getElementById("debug");
 
-const CONFIG = {
-  baseSize: 55,          // collision square side length; the chassis sprite fits it
-  baseTurnSpeed: 10,     // how fast the base turns to face its movement direction
-  cockpitLength: 20.6,   // turret nose (muzzle) distance from center; matches the sprite's tip
-  cockpitWidth: 16.3,    // fallback triangle base width
-  gridSize: 48,
-
-  // Game frame: play area + HUD panel on its right, in grid cells. Fixed size, never scaled.
-  arenaCols: 24,
-  arenaRows: 12,
-  hudCols: 4,
-
-  startLevel: "sandbox",   // key in LEVELS (levels/*.js)
-};
+// CONFIG lives in config.js (shared with the room editor).
 
 const player = {
   x: 0,

@@ -1,8 +1,8 @@
 // Holes in the floor (docs/design-decisions.md, D12).
 //
-// A hole is a floor tile marked with `hole` in the level's floor tiles (level.js):
-//   "o": { file: "01_rounded_shaft_512.png", dimension: 2, hole: "open" }
-//   "O": { file: "guardrail_open_shaft_01_512.png", dimension: 2, hole: "bordered" }
+// A hole is a logic cell with kind "hole" (walls.js): the built-in "o" (open) and "O"
+// (bordered), or a level's own in `cells`. Its look comes from the art layer: shaft
+// tiles marked with `hole` (floor.js checks the two match).
 // - open:     ground units can walk in. Touching it makes them fall: the player dies,
 //             an enemy is killed.
 // - bordered: the guardrail blocks ground movement like a wall.

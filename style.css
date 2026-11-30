@@ -204,6 +204,11 @@ kbd {
   font-weight: 600;
 }
 
+.editor-link {
+  margin-left: auto;
+  color: #58a6ff;
+}
+
 .debug-keys {
   color: #8b949e;
 }

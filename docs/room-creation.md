@@ -2,30 +2,40 @@
 
 How levels and rooms are stored, and the steps to add or change one. The design behind
 it is in `docs/design-decisions.md` (D3 room border and doors, D12 holes, D13 rooms and
-levels as matrices).
+levels as matrices, D15 spawn points, D16 the room editor).
 
 ## Where things live
 
 ```
 levels/
   <level>/
-    level.js       the level: name, start room, level map
-    room-A.js      one file per room, named after its id in the map
+    level.js           the level: name, start room, map, cells (logic), tiles (art)
+    room-A.js          room A's logic layer: what each cell does
+    room-A-tiles.js    room A's art layer: which tile each cell draws
     room-B.js
+    room-B-tiles.js
     ...
 ```
 
-- `walls.js` defines the `LEVELS` registry and the cell characters (`ROOM_CELLS`), and
-  builds the walls of the current room.
-- `CONFIG.startLevel` in `game.js` picks the level to play. The game starts in that
+- **Every room is two grids** of the same size: the **logic layer** (walls, crates,
+  holes, floor) and the **art layer** (which tile image each cell shows). They use their
+  own characters: `#` means a wall in the logic layer, while in the art layer characters
+  name tiles.
+- `walls.js` defines the `LEVELS` registry and the built-in logic characters
+  (`DEFAULT_CELLS`), and builds the walls of the current room. `floor.js` draws the art
+  layer.
+- `CONFIG.startLevel` in `config.js` picks the level to play. The game starts in that
   level's `start` room.
-- Each file is a classic `<script>` in `index.html`: **the level file first, then its
-  room files**, all between `walls.js` and `pathfinding.js`.
+- Each file is a classic `<script>`: **the level file first, then its room files**. They
+  go in **both** `index.html` (between `holes.js` and `pathfinding.js`) and
+  `editor.html` (before `editor.js`).
+- **The room editor** (`editor.html`, linked from the game's dev bar) paints both layers
+  and downloads the two room files. See [The room editor](#the-room-editor).
 
 ## The level file
 
-`levels/<level>/level.js` registers the level and its map. `rooms` starts empty; the
-room files fill it in.
+`levels/<level>/level.js` registers the level. `rooms` and `roomTiles` start empty; the
+room files fill them in.
 
 ```js
 LEVELS.mylevel = {
@@ -33,20 +43,26 @@ LEVELS.mylevel = {
   start: "A",          // the room the player starts in
 
   // Level map: how the rooms are laid out. One character per room slot.
-  // '.' = no room. Every other character is a room id with its own room-<id>.js.
+  // '.' = no room. Every other character is a room id.
   map: [
     "AB.",
     ".CD",
   ],
 
-  // Floor tiles: which image each floor character draws (files in Resources/Tiles/).
-  // dimension = how many cells per side one tile image covers.
-  floor: {
-    ".": { file: "04_armored_floor_512.png", dimension: 2 },   // default floor
+  // Logic characters beyond the built-in ones (see Cells).
+  cells: {
+    "y": { kind: "breakable", hp: 80, destroyed: "o" },   // tough crate hiding a shaft
+  },
+
+  // Art characters (see Tiles): images in Resources/Tiles/.
+  tiles: {
+    ".": { file: "04_armored_floor_512.png", dimension: 2 },   // default tile
     ",": { file: "05_metal_grating_512.png", dimension: 2 },
+    "1": { file: "01_rounded_shaft_512.png", dimension: 2, hole: "open" },
   },
 
   rooms: {},
+  roomTiles: {},
 };
 ```
 
@@ -54,39 +70,75 @@ LEVELS.mylevel = {
   name.
 - Keep the map rectangular: every row the same length, padded with `.`.
 
-### Floor tiles
+### Cells (logic)
 
-- `floor` maps each floor character to a tile image in `Resources/Tiles/` and its
-  `dimension`: how many cells per side the image covers. Use the 512×512 tiles;
-  dimension 2 draws each one at 96 px (2×2 cells).
-- **`.` is required** and is the default floor. It's also drawn under walls (so a
-  destroyed breakable wall leaves floor) and under unknown characters.
-- Other floor characters are free to choose, but not `#`, `x` or any other built-in
-  cell (the game warns about a clash). Suggested: `,` `:` `;` `-` `~` `=`.
+**Built in**, no entry needed:
+
+| Char | Cell | Notes |
+|---|---|---|
+| `.` | Floor | |
+| `#` | Solid wall | Indestructible. Neighbouring solid cells merge into rectangles, so a wall draws as one block. |
+| `x` | Breakable wall | 40 HP, becomes `.` when destroyed. Always a separate 1×1 block, so each one breaks on its own. |
+| `o` | Open hole | Touching it means falling (D12). Needs open shaft art. |
+| `O` | Bordered hole | A guardrail: blocks movement like a wall; shots fly over. Needs guardrail shaft art. |
+
+A level's `cells` adds characters, or changes a built-in one (its entry is merged over
+it, so `"x": { hp: 60 }` keeps `x` breakable). Every entry can have:
+
+| Setting | For | Meaning |
+|---|---|---|
+| `kind` | all | `"floor"` (the default), `"solid"`, `"breakable"` or `"hole"`. |
+| `hole` | holes | `"open"` or `"bordered"`. |
+| `hp` | breakable | Hit points. Default 40. |
+| `destroyed` | breakable | The logic character the cell becomes when the wall is destroyed. Default `.`. |
+
+**Not implemented yet:** doors, 2 cells wide (D3). Their character is chosen when
+they're implemented. An unknown logic character logs a warning and acts as floor.
+
+### Tiles (art)
+
+| Setting | Meaning |
+|---|---|
+| `file` | Its image in `Resources/Tiles/`. Use the `_512` tiles (D14). |
+| `dimension` | How many cells per side the image covers: 2 draws a 512 px tile at 96 px (2×2 cells), 1 at 48 px. The same file can appear twice with different dimensions (the sandbox's `R` and `-`). |
+| `hole` | `"open"` or `"bordered"` marks shaft art. It must sit on a hole of the same kind in the logic layer. |
+
+- **`.` is the default tile:** drawn for unknown characters, and everywhere in a room
+  without an art layer. Give it a `file`.
+- The sandbox lists every tile in `Resources/Tiles/`, so all of them show up in the
+  editor: floors as letters and `.` `,` `-`, open shafts as `1`–`5`, guardrail shafts as
+  `6`–`0`.
 - **Tiles are anchored to the room grid.** Cell (column, row) shows part
-  (column % dimension, row % dimension) of its tile. For whole tiles at dimension 2,
-  paint each floor character in 2×2 blocks starting on an even column and an even row
-  (counting from 0). A block that's off that grid, or a single cell, shows a cut-off
-  part of the tile.
-- Without a `floor` entry the level has no tiles, and the floor is plain dark.
+  (column % dimension, row % dimension) of its tile. At dimension 2 a whole tile is a
+  2×2 block starting on an even column and an even row (counting from 0); a block off
+  that grid, or a single cell, shows a cut-off part. At dimension 1 every cell shows a
+  whole tile. The editor always paints whole aligned blocks.
 
 ### Holes
 
-A hole is a floor tile with a `hole` setting (D12):
+- A hole is a **logic** cell (`o`, `O`, or a level's own with `kind: "hole"`), drawn by
+  **shaft art** in the art layer (tiles with `hole`).
+- **The two must match:** an open hole needs open shaft art, a bordered hole needs
+  guardrail art, and shaft art anywhere else is a mistake. The game and the editor warn
+  about both.
+- Each shaft tile is a complete pit with its own rim, so a hole is **exactly one tile**:
+  a 2×2 block of `o` in the logic layer under one 2×2 shaft tile.
 
-```js
-"o": { file: "01_rounded_shaft_512.png", dimension: 2, hole: "open" },
-"O": { file: "guardrail_open_shaft_01_512.png", dimension: 2, hole: "bordered" },
-```
+### Breakable walls and `destroyed`
 
-- **`open`**: touching it means falling. The player dies; an enemy knocked in by a hit
-  dies too. Use the `*_shaft_512.png` tiles (rim only).
-- **`bordered`**: the guardrail blocks movement like a wall. Use the
-  `guardrail_open_shaft_*_512.png` tiles.
-- Shots fly over both, and enemies route around both.
-- Each shaft tile is a complete pit with its own rim, so paint a hole as **exactly one
-  tile**: a 2×2 block starting on an even column and row at dimension 2. Two shaft
-  tiles side by side show a rim through the middle.
+- When a breakable wall is destroyed, its logic cell becomes its `destroyed` character:
+  - **floor** (the default `.`),
+  - **a hole**: destroying the cover reveals a shaft, deadly right away,
+  - **another breakable**: a multi-stage wall (crate → damaged crate → rubble). The new
+    wall starts with its own `hp`.
+- **The art doesn't change.** Paint what the wall leaves behind in the art layer, under
+  the wall: it shows once the wall breaks. A crate hiding a shaft is shaft art under
+  the crate plus `destroyed: "o"` (the game checks the art matches what the wall ends up
+  as).
+- A cover over a shaft should be a 2×2 block of walls over exactly one shaft tile. Each
+  wall destroyed reveals a quarter of the shaft, and that cell becomes deadly.
+- Destroyed walls come back when the room is rebuilt: on a reset (player death) and with
+  the **B** debug key.
 
 ## Room ids
 
@@ -95,53 +147,35 @@ A hole is a floor tile with a `hole` setting (D12):
   `room-A.js` are the same file on Windows.
 - `.` can't be an id; it means "no room" in the map.
 
-## The room file
+## The room files
 
-`levels/<level>/room-<id>.js` adds one room to its level:
+`room-<id>.js` (logic) and `room-<id>-tiles.js` (art), each exactly **12 rows of 24
+characters** (`CONFIG.arenaRows` × `CONFIG.arenaCols`), one character per 48 px cell:
 
 ```js
-LEVELS.mylevel.rooms.A = [
+LEVELS.mylevel.rooms.A = [            // room-A.js
   "########################",  // 0
   "#......................#",  // 1
-  "#......................#",  // 2
-  "#......................#",  // 3
-  "#......................#",  // 4
-  "#......................#",  // 5
-  "#......................#",  // 6
-  "#......................#",  // 7
-  "#......................#",  // 8
-  "#......................#",  // 9
-  "#......................#",  // 10
+  ...
   "########################",  // 11
+];
+
+LEVELS.mylevel.roomTiles.A = [        // room-A-tiles.js
+  "........................",  // 0
+  ...
 ];
 ```
 
-- **Exactly 12 rows of 24 characters** (`CONFIG.arenaRows` × `CONFIG.arenaCols`), one
-  character per 48 px cell. The row-number comments are optional but help.
-- Start from the empty template above: it already has the border walls.
-
-### Cell characters
-
-| Char | Cell | Notes |
-|---|---|---|
-| `.` | Floor | The level's default floor tile. |
-| others | Floor | Any extra floor character from the level's `floor` tiles, like `,`. |
-| `#` | Solid wall | Indestructible. Neighbouring `#` cells merge into rectangles, so a wall draws as one block. |
-| `x` | Breakable wall | Always a separate 1×1 block, so each one breaks on its own. |
-| level's holes | Hole | Floor tiles with `hole: "open"` or `"bordered"`, like `o` and `O` in the sandbox. See [Holes](#holes). |
-
-**Not implemented yet:** doors, 2 cells wide (D3). Their character is chosen when
-they're implemented.
-
-An unknown character logs a console warning and is treated as floor.
+The editor writes both, with a legend of the characters used at the top. The row-number
+comments are optional but help when editing by hand.
 
 ### Rules for a room
 
 - **Walls on every border** (D3). Doors will be gaps in the border, 2 cells wide;
   with 24×12 cells, a centered door uses columns 11–12 (top/bottom) or rows 5–6
-  (left/right).
-- **Keep the spawn points clear**, of walls and of holes. They're fixed positions for
-  now, not cells in the room:
+  (left/right). New rooms in the editor start with the border walls.
+- **Keep the spawn points clear** (D15), of walls and of holes. They're fixed positions
+  for now, not cells in the room:
   - Player: the arena center, covering cells columns 11–12, rows 5–6.
   - Enemy: x 836, y 168, covering cells columns 16–17, row 3.
 - **Leave gaps of at least 1 cell** where enemies should get through: the melee enemy is
@@ -151,35 +185,60 @@ An unknown character logs a console warning and is treated as floor.
 - Solid blocks that touch each other merge only when they form a rectangle; an L-shape
   becomes two blocks with a visible seam between them.
 
+## The room editor
+
+Open `http://localhost:8080/editor.html` (or **Room editor** in the game's dev bar).
+
+- **Level / Room** pick what to edit. **New room** asks for an id and starts an empty
+  room with border walls.
+- **Art / Logic** (keys **1** / **2**) switch the layer being painted. The palette on
+  the left shows the level's tiles (art) or cell types (logic).
+- **Paint:** left click or drag, on the room or on the matrix below it. A tile covering
+  2×2 cells paints its whole aligned block; the blue outline shows what a click paints.
+  **Right click** picks the character under the cursor. **Undo** (Ctrl+Z) steps back.
+- **Show logic** overlays walls, crates and holes while painting art. **Grid** toggles
+  the cell lines.
+- **Problems** lists the same warnings the game logs, live: size, unknown characters,
+  and art and logic that don't match.
+- **Download** saves `room-<id>-tiles.js` and `room-<id>.js`. A dot on the button means
+  changes not downloaded yet. Copy the files into `levels/<level>/`, replacing the old
+  ones; the editor writes a fresh header, so comments added by hand are lost.
+- Edits live in the page until downloaded; leaving with changes asks first.
+- The editor only edits rooms. New tiles and cell types are added to `level.js` by hand,
+  then show up in the palette after a reload.
+
 ## Adding a level
 
 1. Create `levels/<level>/level.js` from the template above.
-2. Create one `room-<id>.js` per room in the map.
-3. In `index.html`, add the `<script>` tags after `walls.js`: `level.js` first, then its
-   room files.
-4. To play it, set `CONFIG.startLevel` in `game.js` to the level key.
+2. Make each room in the editor (or by hand) and save both files per room.
+3. Add the `<script>` tags to `index.html` and `editor.html`: `level.js` first, then
+   each room's `room-<id>.js` and `room-<id>-tiles.js`.
+4. To play it, set `CONFIG.startLevel` in `config.js` to the level key.
 
 ## Adding a room to an existing level
 
 1. Add its id to the level's `map` in `level.js`.
-2. Create `room-<id>.js` from the empty template.
-3. Add its `<script>` tag in `index.html`, after that level's `level.js`.
+2. In the editor, **New room**, paint it, and download both files into the level folder.
+3. Add both files' `<script>` tags to `index.html` and `editor.html`, after that level's
+   `level.js`.
 
 Only the `start` room is played for now; moving between rooms comes with doors.
 
 ## Checking a room
 
-- Serve the game and open it (see `CLAUDE.md`). Refresh the script cache first, including
-  the level and room files, or the browser may keep running the old room.
-- Check the console. These warnings point at mistakes:
-  - `Room has N rows, expected 12` or `Room row R has N cells, expected 24`: wrong size.
-  - `unknown cell "?"`: a character that isn't in the table.
-  - `room "B" isn't loaded (missing room-B.js?)`: a room named in the map with no
-    file loaded, or its `<script>` tag is missing or comes before `level.js`.
-- Other warnings: `Floor tile not found: ...` (a wrong file name in `floor`) and
-  `floor tile "#" clashes with the solid cell` (a floor character that's a built-in one),
-  and `has hole "..."; use "open" or "bordered"` (a misspelled hole setting).
+- The editor's **Problems** list shows the same checks as the game, as you paint.
+- In the game, check the console. Refresh the script cache first (see `CLAUDE.md`), or
+  the browser may keep running the old room.
+  - Size: `Room has N rows, expected 12`, `Art layer row R has N cells, expected 24`.
+  - Unknown characters: `unknown cell "?"` (logic), `unknown tile "?"` (art).
+  - Layers that don't match: `open hole "o" without open shaft art`,
+    `open shaft art (tile "1") on ".", which isn't a hole`.
+  - Missing files: `room "B" isn't loaded (missing room-B.js?)`,
+    `room "B" has no art layer (missing room-B-tiles.js?)`.
+  - Level mistakes: a bad `kind` or `hole`; `destroyed`/`hp` on a cell that isn't
+    breakable; `destroyed into unknown cell`; `destroyed in a loop`; a tile with logic
+    settings (those go in `cells`); `Floor tile not found: ...` (a wrong `file`).
 - The `walls N` count in the debug readout shows how many wall blocks were built.
 - **G** shows the grid lines over the floor, to check where tiles and walls fall.
-- **B** rebuilds the room's walls (restores broken ones). It uses the room already in
-  memory, so after editing a room file, reload the page.
+- **B** rebuilds the room from the files already loaded (restores broken walls). After
+  replacing a room file, reload the page.

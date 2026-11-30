@@ -1,6 +1,6 @@
 ---
 name: design-decisions
-description: iron_core's design decision log in docs/design-decisions.md (platform target, game frame and HUD layout, room borders and doors, dev bars, room layers and background art, floor holes, room and level matrices, hosting, domain, license, deferred mobile/touch plans). Use before changing gameplay, layout, the frame or HUD, controls, rooms or levels, art layers, platform support or hosting; when the user asks what was decided or why; and whenever the user makes or changes a design decision, to record it.
+description: iron_core's design decision log in docs/design-decisions.md (platform target, game frame and HUD layout, room borders and doors, dev bars, room layers and background art, floor holes, room and level matrices with logic and art layers, the room editor, art files, spawn points, hosting, domain, license, deferred mobile/touch plans). Use before changing gameplay, layout, the frame or HUD, controls, rooms or levels, art layers, platform support or hosting; when the user asks what was decided or why; and whenever the user makes or changes a design decision, to record it.
 ---
 
 # Design decisions

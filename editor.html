@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Room Editor</title>
+  <link rel="stylesheet" href="editor.css">
+</head>
+<body>
+  <!-- Room editor: paints a room's art layer (room-<id>-tiles.js) and logic layer
+       (room-<id>.js), then downloads them. See docs/room-creation.md. -->
+  <header id="toolbar">
+    <span class="title">Room editor</span>
+    <label>Level <select id="level-select"></select></label>
+    <label>Room <select id="room-select"></select></label>
+    <button id="new-room" type="button">New room</button>
+    <span class="sep"></span>
+    <span class="layer-switch" role="radiogroup" aria-label="Layer">
+      <button id="layer-art" type="button" class="on">Art <kbd>1</kbd></button>
+      <button id="layer-logic" type="button">Logic <kbd>2</kbd></button>
+    </span>
+    <label class="check"><input type="checkbox" id="show-logic" checked> Show logic</label>
+    <label class="check"><input type="checkbox" id="show-grid" checked> Grid</label>
+    <span class="sep"></span>
+    <button id="undo" type="button" title="Ctrl+Z">Undo</button>
+    <button id="download-tiles" type="button" class="primary"></button>
+    <button id="download-logic" type="button" class="primary"></button>
+    <a class="back" href="index.html">Back to game</a>
+  </header>
+
+  <main id="workspace">
+    <aside id="palette">
+      <div class="palette-title" id="palette-title">Tiles</div>
+      <div id="palette-list"></div>
+    </aside>
+
+    <section id="center">
+      <canvas id="room"></canvas>
+      <div id="status">&nbsp;</div>
+      <div id="below">
+        <div>
+          <div class="panel-title" id="matrix-title">Room matrix</div>
+          <div id="matrix"></div>
+        </div>
+        <div id="problems-box">
+          <div class="panel-title">Problems</div>
+          <ul id="problems"></ul>
+          <div class="help">
+            Left click or drag: paint. Right click: pick the character under the cursor.
+            A tile covering 2×2 cells paints its whole aligned block.
+            Downloads replace the files in <code>levels/&lt;level&gt;/</code>.
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="config.js"></script>
+  <script src="walls.js"></script>
+  <script src="floor.js"></script>
+  <!-- Levels: the same tags as index.html. -->
+  <script src="levels/sandbox/level.js"></script>
+  <script src="levels/sandbox/room-A.js"></script>
+  <script src="levels/sandbox/room-A-tiles.js"></script>
+  <script src="editor.js"></script>
+</body>
+</html>
