@@ -98,6 +98,13 @@ function levelProblems(level) {
     if (/[A-Z]/.test(ch) && d !== 2) say(`tile "${ch}" is ${d}x${d}, but capital letters are 2x2 tiles`);
     if (/[a-z]/.test(ch) && d !== 1) say(`tile "${ch}" is ${d}x${d}, but lowercase letters are 1x1 tiles`);
   }
+  if (level.deep !== undefined) {
+    if (!level.deep.file) say('"deep" has no file');
+    const dk = level.deep.darken;
+    if (dk !== undefined && !(dk >= 0 && dk <= 1)) say(`deep darken is ${dk}; use 0 to 1`);
+    const bl = level.deep.blur;
+    if (bl !== undefined && !(bl >= 0)) say(`deep blur is ${bl}; use 0 or more px`);
+  }
   const ids = new Set(level.map.join("").replace(/\./g, ""));
   ids.add(level.start);
   for (const id of ids) {

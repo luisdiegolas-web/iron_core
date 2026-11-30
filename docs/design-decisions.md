@@ -153,6 +153,23 @@ The sandbox room (`levels/sandbox/room-A.js`) has border walls on all four sides
   - The tiles in use are the 512×512 ones, mostly at dimension 2 (96 px). The sandbox
     lists every tile, so all of them are available in the room editor (D16).
   - The debug grid lines are hidden by default; **G** shows them over the floor.
+- **Deep layer** (decided 2026-11-30):
+  - **One painted image per level**, set in `level.js` as
+    `deep: { file, darken, blur }`, with files in `Resources/Backgrounds/`. It's drawn
+    to cover the arena, under the floor, so it shows through every hole.
+  - **It's darkened and blurred in code** so it reads as far below, and so the depth
+    can be tuned without editing the image: `darken` (0–1, black laid over it, default
+    0.45) and `blur` (px, default 0).
+  - **Dimming can be painted into the image instead** (decided 2026-11-30): then
+    `darken` and `blur` are 0. The sandbox does this: `deep_coolant_pipes.jpg` is made
+    from a dimmed painting of blue coolant pipes, which keeps its cyan lights glowing
+    (code darkening dims everything evenly) and needs no canvas blur (older Safari
+    ignores it). Measured, the dimmed image matches what darken 0.45 + blur 1 made of
+    the bright one. **Previously:** the bright painting with darken 0.45, blur 1.
+  - The image is 1774×887: below the 2× size suggested above but above 1:1, so it's
+    sharp on normal screens and slightly soft on high-density ones. It's drawn as a
+    side view of a pipe wall; through the small shaft openings that doesn't show.
+  - The room editor shows it too.
 
 **Why:** holes (D12) change the floor's shape from room to room, which tiles handle
 naturally; the deep layer is independent of the layout, so a painted image costs little.
@@ -167,8 +184,10 @@ same size).
 - Painted decals over the floor tiles (stains, panels, cables) to break up repetition.
 - An overhead layer drawn above the actors (pipes, beams, catwalks).
 - How to sell depth without a camera: a slight shift of the deep layer opposite to the
-  player (fake parallax), visible floor thickness and shadows at hole edges, a darker
-  and blurred deep layer.
+  player (fake parallax, which needs the image a little bigger than the arena, or drawn
+  enlarged), and visible floor thickness and shadows at hole edges. (Darkening and
+  blurring are in.)
+- A per-room `deep` override, if rooms in one level need different depths.
 - The HUD panel (192×576) needs its own background art.
 
 ## D12. Holes in the floor
@@ -197,8 +216,8 @@ same size).
   enemy in is knockback: shots, and the recoil after its own melee hit.
 - **Melee recoil counts** (decided 2026-11-30): an enemy that hits a player standing at
   a shaft's edge can bounce in. That's intended, a tactic for the player.
-- **What shows through** a hole is the dark background until the painted deep layer
-  exists (D11).
+- **What shows through** a hole is the level's painted deep layer (D11). Until
+  2026-11-30 it was the plain dark background.
 - Each hole tile is a complete pit with its own rim, so one hole is one tile
   (2×2 cells at dimension 2). Bigger or irregular holes would need edge and corner
   tiles.
@@ -273,6 +292,9 @@ was called `floor`, with `#` and `x` fixed built-ins).
   (so far 1254×1254). Everything in `Resources/` is committed.
 - **Copies are made from the originals** with high-quality bicubic resizing that keeps
   transparency (Windows' built-in .NET imaging, no extra tools needed).
+- **Deep layer images** (`Resources/Backgrounds/`) need no transparency, so the game
+  uses a **JPG copy** at the original's size (88% quality). The dimmed coolant pipes
+  went from a 1.4 MB PNG to a 91 KB JPG.
 - `Resources/SPRITES.md` lists every art file and where it's used.
 
 **Why:** the originals keep full detail for later (other sizes, edits), and the

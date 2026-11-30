@@ -5,7 +5,7 @@
 // A tile with dimension 2 paints its whole aligned 2x2 block. Right click picks.
 // Edits stay in memory until downloaded; copy the downloads into levels/<level>/.
 // Uses config.js, walls.js (LEVELS, DEFAULT_CELLS, cellSpec, cellKind, levelProblems,
-// roomProblems) and floor.js (renderFloor, floorListeners, roomTilesProblems, TILE_DIR).
+// roomProblems) and floor.js (renderRoomBase, floorListeners, roomTilesProblems, TILE_DIR).
 
 const COLS = CONFIG.arenaCols;
 const ROWS = CONFIG.arenaRows;
@@ -245,7 +245,7 @@ function renderRoom() {
   if (!w) return;
   if (state.dpr !== (window.devicePixelRatio || 1)) sizeCanvas();
   if (state.floorDirty) {
-    state.floor = renderFloor(level(), w.art, state.dpr);
+    state.floor = renderRoomBase(level(), w.art, state.dpr);   // deep layer + floor
     state.floorDirty = false;
   }
   rctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);

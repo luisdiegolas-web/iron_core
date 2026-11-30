@@ -17,6 +17,8 @@
 //            dimension = how many cells per side one tile image covers,
 //            hole = "open" / "bordered" for shaft art. "." is the default tile.
 //            Capital letters are 2x2 tiles, lowercase letters 1x1.
+//   deep   — the deep layer seen through holes (see floor.js): file = image in
+//            Resources/Backgrounds/, darken = 0..1 black over it, blur = px.
 //   rooms, roomTiles — filled in by the room files.
 
 LEVELS.sandbox = {
@@ -26,6 +28,8 @@ LEVELS.sandbox = {
   map: [
     "A",
   ],
+
+  deep: { file: "deep_coolant_pipes.jpg", darken: 0, blur: 0 },   // already dimmed in the image
 
   cells: {
     "y": { kind: "breakable", hp: 80, destroyed: "o" },   // tough crate hiding a shaft

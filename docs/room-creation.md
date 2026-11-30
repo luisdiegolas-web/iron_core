@@ -49,6 +49,9 @@ LEVELS.mylevel = {
     ".CD",
   ],
 
+  // The deep layer seen through holes (see The deep layer).
+  deep: { file: "deep_coolant_pipes.jpg", darken: 0, blur: 0 },   // dimmed in the image
+
   // Logic characters beyond the built-in ones (see Cells).
   cells: {
     "y": { kind: "breakable", hp: 80, destroyed: "o" },   // tough crate hiding a shaft
@@ -121,6 +124,25 @@ they're implemented. An unknown logic character logs a warning and acts as floor
   2×2 block starting on an even column and an even row (counting from 0); a block off
   that grid, or a single cell, shows a cut-off part. At dimension 1 every cell shows a
   whole tile. The editor always paints whole aligned blocks.
+
+### The deep layer
+
+`deep` is one painted image per level, drawn under the floor so it shows through every
+hole (D11):
+
+| Setting | Meaning |
+|---|---|
+| `file` | Its image in `Resources/Backgrounds/`. Use the JPG copy (D14). |
+| `darken` | 0–1: how much black is laid over it, so it reads as far below. Default 0.45. |
+| `blur` | Blur in px, for the same reason. Default 0. |
+
+- Paint it at 2:1, ideally 2304×1152 (2× the arena). It's drawn to cover the arena, so
+  another shape gets cropped.
+- Only small parts show, through the shafts, so a dark, low-contrast image works best.
+  Either paint it dimmed (then `darken: 0, blur: 0`, as the sandbox does), or use a
+  normal painting and tune `darken` and `blur`, watching it in the editor. Don't do
+  both: dimming twice turns it nearly black.
+- Without `deep`, holes show the plain dark background.
 
 ### Holes
 
@@ -246,7 +268,8 @@ Only the `start` room is played for now; moving between rooms comes with doors.
     `room "B" has no art layer (missing room-B-tiles.js?)`.
   - Level mistakes: a bad `kind` or `hole`; `destroyed`/`hp` on a cell that isn't
     breakable; `destroyed into unknown cell`; `destroyed in a loop`; a tile with logic
-    settings (those go in `cells`); `capital letters are 2x2 tiles` /
+    settings (those go in `cells`); `"deep" has no file`, or a `darken` / `blur` out of
+    range; `Deep layer not found: ...` (a wrong deep `file`); `capital letters are 2x2 tiles` /
     `lowercase letters are 1x1 tiles` (a letter whose case doesn't match its
     `dimension`); `Floor tile not found: ...` (a wrong `file`).
 - The `walls N` count in the debug readout shows how many wall blocks were built.

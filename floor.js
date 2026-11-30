@@ -1,4 +1,11 @@
-// Floor: the room's art layer (docs/design-decisions.md, D11 and D13).
+// Floor: the room's art layer (docs/design-decisions.md, D11 and D13), and the deep
+// layer under it.
+//
+// The deep layer is one painted image per level (level.deep), seen through the holes:
+//   deep: { file: "deep_coolant_pipes.jpg", darken: 0.45, blur: 1 }
+//   file   - image in DEEP_DIR, drawn to cover the arena
+//   darken - 0..1, how much black is laid over it so it reads as far below (default 0.45)
+//   blur   - px of blur, for the same reason (default 0)
 //
 // Each room has an art layer, room-<id>-tiles.js: a grid of tile characters, separate
 // from the logic layer (room-<id>.js). The level's `tiles` (level.js) says what each
@@ -17,11 +24,14 @@
 // The art layer doesn't change during play (a destroyed wall only changes the logic),
 // so the floor is drawn once into floorCache and redrawn only when the room is
 // rebuilt, a tile image finishes loading, or the pixel density changes.
-// renderFloor() works for any level and art grid, so the room editor uses it too.
+// renderRoomBase() (deep layer + floor) works for any level and art grid, so the room
+// editor uses it too.
 // Uses globals from config.js / game.js / walls.js (CONFIG, ctx, width, height,
 // canvasDpr, currentLevel, currentRoomTiles, cellKind, destroyedEnd) at call time.
 
 const TILE_DIR = "Resources/Tiles/";
+const DEEP_DIR = "Resources/Backgrounds/";
+const DEEP_DEFAULTS = { darken: 0.45, blur: 0 };
 
 const tileImages = {};     // file name -> Image, loaded once
 const scaledTiles = {};    // "file@size" -> the image scaled to size x size px
@@ -33,16 +43,64 @@ function invalidateFloor() {
   for (const f of floorListeners) f();
 }
 
-function tileImage(file) {
-  let img = tileImages[file];
+function loadImage(dir, file, what) {
+  const key = dir + file;
+  let img = tileImages[key];
   if (!img) {
     img = new Image();
     img.onload = invalidateFloor;
-    img.onerror = () => console.warn(`Floor tile not found: ${TILE_DIR}${file}`);
-    img.src = TILE_DIR + encodeURIComponent(file);
-    tileImages[file] = img;
+    img.onerror = () => console.warn(`${what} not found: ${dir}${file}`);
+    img.src = dir + encodeURIComponent(file);
+    tileImages[key] = img;
   }
   return img;
+}
+
+function tileImage(file) {
+  return loadImage(TILE_DIR, file, "Floor tile");
+}
+
+// The level's deep layer at pixel density dpr: the image covering the arena, blurred
+// and darkened. Null when the level has none or it's still loading.
+function renderDeep(level, dpr) {
+  const deep = level.deep;
+  if (!deep || !deep.file) return null;
+  const img = loadImage(DEEP_DIR, deep.file, "Deep layer");
+  if (!img.complete || !img.naturalWidth) return null;
+  const { darken, blur } = { ...DEEP_DEFAULTS, ...deep };
+
+  const w = Math.round(CONFIG.arenaCols * CONFIG.gridSize * dpr);
+  const h = Math.round(CONFIG.arenaRows * CONFIG.gridSize * dpr);
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  const g = c.getContext("2d");
+  g.imageSmoothingQuality = "high";
+
+  // Cover: scale to fill both ways, centered. Blurring pulls in the transparent
+  // outside at the edges, so draw a little larger to keep them from darkening.
+  const pad = blur * dpr * 2;
+  const scale = Math.max((w + 2 * pad) / img.naturalWidth, (h + 2 * pad) / img.naturalHeight);
+  const dw = img.naturalWidth * scale;
+  const dh = img.naturalHeight * scale;
+  if (blur > 0) g.filter = `blur(${blur * dpr}px)`;
+  g.drawImage(img, (w - dw) / 2, (h - dh) / 2, dw, dh);
+  g.filter = "none";
+  if (darken > 0) {
+    g.fillStyle = `rgba(0, 0, 0, ${Math.min(1, darken)})`;
+    g.fillRect(0, 0, w, h);
+  }
+  return c;
+}
+
+// The deep layer with the floor on top: what the game shows under walls and actors.
+// Holes in the floor art let the deep layer through.
+function renderRoomBase(level, art, dpr) {
+  const floor = renderFloor(level, art, dpr);
+  const deep = renderDeep(level, dpr);
+  if (!deep) return floor;
+  deep.getContext("2d").drawImage(floor, 0, 0);
+  return deep;
 }
 
 // Downscales an image to size x size px, halving step by step first so the
@@ -148,9 +206,9 @@ function roomTilesProblems(art, room) {
   return out;
 }
 
-// The game's floor: the start room's art layer.
+// The game's floor: the level's deep layer and the start room's art layer.
 function buildFloorCache() {
-  return renderFloor(currentLevel(), currentRoomTiles(), canvasDpr || 1);
+  return renderRoomBase(currentLevel(), currentRoomTiles(), canvasDpr || 1);
 }
 
 function drawFloor() {

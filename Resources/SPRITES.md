@@ -44,7 +44,7 @@ In the sandbox, a capital letter is the tile at 2×2 and the same letter in lowe
 
 ### Hole tiles
 
-Transparent in the middle; what shows through is the dark background for now. Marked with `hole` in `tiles`, they must sit on a hole of the same kind in the logic layer (`o` open, `O` bordered).
+Transparent in the middle; what shows through is the level's deep layer (see Backgrounds). Marked with `hole` in `tiles`, they must sit on a hole of the same kind in the logic layer (`o` open, `O` bordered).
 
 | File | Size | Kind | Sandbox chars (2×2 / 1×1) | Placed in the sandbox room |
 |---|---|---|---|---|
@@ -66,7 +66,13 @@ some corners are partly transparent.
 
 ## Backgrounds (`Resources/Backgrounds/`)
 
-None yet.
+Deep layer images: each level picks one in `level.js` (`deep`), and `floor.js` draws it under the floor, darkened and blurred, so it shows through the holes.
+
+| File | Size | Used by |
+|---|---|---|
+| `deep_coolant_pipes.jpg` | 1774×887, 91 KB | Sandbox `deep` (darken 0, blur 0: the dimming is in the image) |
+| `Dimmed Industrial Coolant Network.png` | 1774×887, 1.4 MB | The original of `deep_coolant_pipes.jpg`; not loaded by the game |
+| `Industrial Blue-Pipe Coolant Network.png` | 1774×887, 2 MB | The bright version, kept as an original; not used (it needs darken 0.45, blur 1 to look like the dimmed one) |
 
 ## Objects still drawn with shapes
 
