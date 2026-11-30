@@ -93,6 +93,10 @@ function levelProblems(level) {
     if (t.hole !== undefined && t.hole !== "open" && t.hole !== "bordered") {
       say(`tile "${ch}" has hole "${t.hole}"; use "open" or "bordered"`);
     }
+    // Letters say the tile's size: capitals are 2x2, lowercase 1x1.
+    const d = t.dimension || 1;
+    if (/[A-Z]/.test(ch) && d !== 2) say(`tile "${ch}" is ${d}x${d}, but capital letters are 2x2 tiles`);
+    if (/[a-z]/.test(ch) && d !== 1) say(`tile "${ch}" is ${d}x${d}, but lowercase letters are 1x1 tiles`);
   }
   const ids = new Set(level.map.join("").replace(/\./g, ""));
   ids.add(level.start);

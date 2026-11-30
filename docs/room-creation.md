@@ -57,8 +57,9 @@ LEVELS.mylevel = {
   // Art characters (see Tiles): images in Resources/Tiles/.
   tiles: {
     ".": { file: "04_armored_floor_512.png", dimension: 2 },   // default tile
-    ",": { file: "05_metal_grating_512.png", dimension: 2 },
-    "1": { file: "01_rounded_shaft_512.png", dimension: 2, hole: "open" },
+    "E": { file: "05_metal_grating_512.png", dimension: 2 },    // capital: 2x2
+    "e": { file: "05_metal_grating_512.png", dimension: 1 },    // lowercase: 1x1
+    "K": { file: "01_rounded_shaft_512.png", dimension: 2, hole: "open" },
   },
 
   rooms: {},
@@ -100,14 +101,21 @@ they're implemented. An unknown logic character logs a warning and acts as floor
 | Setting | Meaning |
 |---|---|
 | `file` | Its image in `Resources/Tiles/`. Use the `_512` tiles (D14). |
-| `dimension` | How many cells per side the image covers: 2 draws a 512 px tile at 96 px (2×2 cells), 1 at 48 px. The same file can appear twice with different dimensions (the sandbox's `R` and `-`). |
+| `dimension` | How many cells per side the image covers: 2 draws a 512 px tile at 96 px (2×2 cells), 1 at 48 px. The same file can appear twice with different dimensions (the sandbox's `H` and `h`). |
 | `hole` | `"open"` or `"bordered"` marks shaft art. It must sit on a hole of the same kind in the logic layer. |
 
 - **`.` is the default tile:** drawn for unknown characters, and everywhere in a room
   without an art layer. Give it a `file`.
-- The sandbox lists every tile in `Resources/Tiles/`, so all of them show up in the
-  editor: floors as letters and `.` `,` `-`, open shafts as `1`–`5`, guardrail shafts as
-  `6`–`0`.
+- **Letters say the size: capitals are 2×2 tiles, lowercase letters 1×1.** The same
+  letter in both cases is the same image (`E` is the grating at 2×2, `e` at 1×1). The
+  game and the editor warn when a letter's case doesn't match its `dimension`. Other
+  characters (like `.`) can be any size.
+- The sandbox lists every tile in `Resources/Tiles/` in both sizes, lettered in
+  file-number order: floors `01`–`10` are `A`–`J`, open shafts `01`–`05` are `K`–`N`
+  and `P` (`O` is skipped: it means a bordered hole in the logic layer), guardrail
+  shafts `01`–`05` are `Q`–`U`. `.` is the armored floor at 2×2, like `D`.
+- At 1×1 a 512 px tile shrinks about 10×: the simple floors (`F`–`J`) hold up best;
+  the detailed ones lose their fine detail. A 1×1 shaft is a valid 1-cell hole.
 - **Tiles are anchored to the room grid.** Cell (column, row) shows part
   (column % dimension, row % dimension) of its tile. At dimension 2 a whole tile is a
   2×2 block starting on an even column and an even row (counting from 0); a block off
@@ -192,7 +200,8 @@ Open `http://localhost:8080/editor.html` (or **Room editor** in the game's dev b
 - **Level / Room** pick what to edit. **New room** asks for an id and starts an empty
   room with border walls.
 - **Art / Logic** (keys **1** / **2**) switch the layer being painted. The palette on
-  the left shows the level's tiles (art) or cell types (logic).
+  the left shows the level's tiles (art), grouped by size and kind, or cell types
+  (logic).
 - **Paint:** left click or drag, on the room or on the matrix below it. A tile covering
   2×2 cells paints its whole aligned block; the blue outline shows what a click paints.
   **Right click** picks the character under the cursor. **Undo** (Ctrl+Z) steps back.
@@ -237,7 +246,9 @@ Only the `start` room is played for now; moving between rooms comes with doors.
     `room "B" has no art layer (missing room-B-tiles.js?)`.
   - Level mistakes: a bad `kind` or `hole`; `destroyed`/`hp` on a cell that isn't
     breakable; `destroyed into unknown cell`; `destroyed in a loop`; a tile with logic
-    settings (those go in `cells`); `Floor tile not found: ...` (a wrong `file`).
+    settings (those go in `cells`); `capital letters are 2x2 tiles` /
+    `lowercase letters are 1x1 tiles` (a letter whose case doesn't match its
+    `dimension`); `Floor tile not found: ...` (a wrong `file`).
 - The `walls N` count in the debug readout shows how many wall blocks were built.
 - **G** shows the grid lines over the floor, to check where tiles and walls fall.
 - **B** rebuilds the room from the files already loaded (restores broken walls). After

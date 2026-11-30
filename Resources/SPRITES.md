@@ -27,32 +27,34 @@ Which image in `Resources/` draws which game object. The code side of this table
 
 Floor tiles aren't in `SPRITES`: each level lists its own in `level.js` (`tiles`), each room's art layer (`room-<id>-tiles.js`) places them, and `floor.js` draws them. See `docs/room-creation.md`. The sandbox lists every tile below, so all of them are available in the room editor; the character is the sandbox's.
 
-| File | Size | Sandbox char | Placed in the sandbox room |
+In the sandbox, a capital letter is the tile at 2×2 and the same letter in lowercase is it at 1×1.
+
+| File | Size | Sandbox chars (2×2 / 1×1) | Placed in the sandbox room |
 |---|---|---|---|
-| `04_armored_floor_512.png` | 512×512 | `.` (default), dimension 2 | Most of the floor |
-| `05_metal_grating_512.png` | 512×512 | `,`, dimension 2 | One 4×2 patch |
-| `01_coolant_walkway_512.png` | 512×512 | `c`, dimension 2 | No |
-| `02_maintenance_hatch_512.png` | 512×512 | `h`, dimension 2 | No |
-| `03_glass_floor_512.png` | 512×512 | `g`, dimension 2 | No |
-| `06_simple_armored_floor_512.png` | 512×512 | `A`, dimension 2 | No (calmer version of 04) |
-| `07_simple_maintenance_hatch_512.png` | 512×512 | `H`, dimension 2 | No |
-| `08_simple_grating_512.png` | 512×512 | `R`, dimension 2; `-`, dimension 1 | `-` under the crates |
-| `09_simple_glass_floor_512.png` | 512×512 | `G`, dimension 2 | No |
-| `10_simple_coolant_floor_512.png` | 512×512 | `C`, dimension 2 | No |
+| `01_coolant_walkway_512.png` | 512×512 | `A` / `a` | No |
+| `02_maintenance_hatch_512.png` | 512×512 | `B` / `b` | No |
+| `03_glass_floor_512.png` | 512×512 | `C` / `c` | No |
+| `04_armored_floor_512.png` | 512×512 | `D` / `d`, and `.` (default, 2×2) | `.`: most of the floor |
+| `05_metal_grating_512.png` | 512×512 | `E` / `e` | `E`: one 4×2 patch |
+| `06_simple_armored_floor_512.png` | 512×512 | `F` / `f` | No (calmer version of 04) |
+| `07_simple_maintenance_hatch_512.png` | 512×512 | `G` / `g` | No |
+| `08_simple_grating_512.png` | 512×512 | `H` / `h` | `h`: under the crates |
+| `09_simple_glass_floor_512.png` | 512×512 | `I` / `i` | No |
+| `10_simple_coolant_floor_512.png` | 512×512 | `J` / `j` | No |
 
 ### Hole tiles
 
 Transparent in the middle; what shows through is the dark background for now. Marked with `hole` in `tiles`, they must sit on a hole of the same kind in the logic layer (`o` open, `O` bordered).
 
-| File | Size | Kind | Sandbox char | Placed in the sandbox room |
+| File | Size | Kind | Sandbox chars (2×2 / 1×1) | Placed in the sandbox room |
 |---|---|---|---|---|
-| `01_rounded_shaft_512.png` | 512×512 | Open (rim only) | `1` | The open shaft, and under the tough crates |
-| `02_reinforced_shaft_512.png` | 512×512 | Open | `2` | No |
-| `03_thin_shaft_512.png` | 512×512 | Open | `3` | No |
-| `04_vented_shaft_512.png` | 512×512 | Open | `4` | No |
-| `05_angular_shaft_512.png` | 512×512 | Open | `5` | No |
-| `guardrail_open_shaft_01_512.png` | 512×512 | Bordered (guardrail) | `6` | The guardrail shaft |
-| `guardrail_open_shaft_02_512.png` … `_05_512.png` | 512×512 | Bordered | `7` `8` `9` `0` | No |
+| `01_rounded_shaft_512.png` | 512×512 | Open (rim only) | `K` / `k` | `K`: the open shaft, and under the tough crates |
+| `02_reinforced_shaft_512.png` | 512×512 | Open | `L` / `l` | No |
+| `03_thin_shaft_512.png` | 512×512 | Open | `M` / `m` | No |
+| `04_vented_shaft_512.png` | 512×512 | Open | `N` / `n` | No |
+| `05_angular_shaft_512.png` | 512×512 | Open | `P` / `p` | No |
+| `guardrail_open_shaft_01_512.png` | 512×512 | Bordered (guardrail) | `Q` / `q` | `Q`: the guardrail shaft |
+| `guardrail_open_shaft_02_512.png` … `_05_512.png` | 512×512 | Bordered | `R`–`U` / `r`–`u` | No |
 
 ### Originals
 

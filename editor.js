@@ -118,14 +118,23 @@ function logicChars() {
   return chars;
 }
 
-// Tile characters to offer: "." first, then floors, open shafts and guardrail shafts,
-// each by file name. (A level's own order can't be kept: JavaScript lists digit keys
-// like "1" before all others.)
+// The palette group a tile belongs to: by size (biggest first), then floors, open
+// shafts, guardrail shafts. Returns { order, label }.
+function tileGroup(ch) {
+  const t = level().tiles[ch];
+  const d = Math.max(1, Math.round(t.dimension || 1));
+  const kind = { open: 1, bordered: 2 }[t.hole] || 0;
+  const names = ["floors", "open shafts", "guardrail shafts"];
+  return { order: (100 - d) * 10 + kind, label: `${d}×${d} ${names[kind]}` };
+}
+
+// Tile characters to offer, grouped (tileGroup), "." first and then by character.
+// (A level's own order can't be kept: JavaScript lists digit keys before all others.)
 function tileChars() {
   const tiles = level().tiles || {};
-  const group = (ch) => (ch === "." ? 0 : { open: 2, bordered: 3 }[tiles[ch].hole] || 1);
   return Object.keys(tiles).sort((a, b) =>
-    group(a) - group(b) || tiles[a].file.localeCompare(tiles[b].file) || a.localeCompare(b));
+    tileGroup(a).order - tileGroup(b).order || (a === "." ? -1 : b === "." ? 1 : 0) ||
+    a.toLowerCase().localeCompare(b.toLowerCase()));
 }
 
 function describeCell(ch) {
@@ -305,7 +314,15 @@ function renderPalette() {
   ui.paletteTitle.textContent = onArt ? "Tiles (art layer)" : "Cells (logic layer)";
   ui.palette.innerHTML = "";
   const chars = onArt ? tileChars() : logicChars();
+  let lastGroup = null;
   for (const ch of chars) {
+    if (onArt && tileGroup(ch).label !== lastGroup) {
+      lastGroup = tileGroup(ch).label;
+      const heading = document.createElement("div");
+      heading.className = "palette-group";
+      heading.textContent = lastGroup;
+      ui.palette.appendChild(heading);
+    }
     const item = document.createElement("button");
     item.type = "button";
     item.className = "palette-item" + (state.pick[state.layer] === ch ? " selected" : "");

@@ -219,6 +219,12 @@ same size).
     `kind` (`"floor"`, `"solid"`, `"breakable"` or `"hole"`).
   - **Art layer** (`room-<id>-tiles.js`): which tile each cell draws. The level's
     **`tiles`** maps art characters to images (D11).
+  - **Art letters say the size** (decided 2026-11-30): a capital letter is a 2×2 tile,
+    the same letter in lowercase is that image at 1×1. `.` stays the default tile.
+    The game warns when a letter's case doesn't match its `dimension`. In the sandbox
+    every image is available in both sizes, lettered in file-number order: floors
+    `01`–`10` are `A`–`J`, open shafts `K`–`N` and `P` (`O` is skipped, it means a
+    bordered hole in the logic layer), guardrail shafts `Q`–`U`.
   - The two layers use their own characters, so any floor can go under any wall.
   - **The game warns when they disagree:** a hole without matching shaft art, or shaft
     art on something that isn't a hole. Under a breakable wall what counts is what the
@@ -233,7 +239,7 @@ same size).
     it shows once the wall breaks.
 - **"Actions"** are just `destroyed` for now. If more come (switches, doors, triggers),
   they belong with the logic, possibly in a third file per room.
-- The sandbox: its crates (`x`) sit on small 1-cell grating (`-`), and a 2×2 block of
+- The sandbox: its crates (`x`) sit on small 1-cell grating (`h`), and a 2×2 block of
   tougher crates (`y`, 80 HP, becomes `o`) sits on a shaft.
 - **A level** has its own matrix, the level map: one character per room slot, `.` for
   an empty slot. It describes how the level's rooms are laid out.
@@ -306,8 +312,10 @@ the large originals out (ignored).
 - **It paints both layers**, with a switch: art (tiles) and logic (cells). Select an
   entry, then click or drag on the room or the matrix.
 - **A tile covering 2×2 cells paints its whole aligned block**, so tiles stay whole.
-- **The palette shows the level's tiles** from `level.js`. The sandbox lists every tile
-  in `Resources/Tiles/` so all are available; new tiles are added to `level.js` by hand.
+- **The palette shows the level's tiles** from `level.js`, grouped by size (2×2, then
+  1×1) and then floors, open shafts and guardrail shafts. The sandbox lists every tile
+  in `Resources/Tiles/` in both sizes so all are available; new tiles are added to
+  `level.js` by hand.
 - **Download** saves `room-<id>-tiles.js` and `room-<id>.js`, to copy into the level
   folder. It can also start a new room (border walls, D3).
 - It's public on GitHub Pages along with the game (D7).
