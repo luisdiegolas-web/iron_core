@@ -286,10 +286,17 @@ code {
   background: #1f6feb55;
 }
 
-#matrix .cell.k-solid { background: #2d333b; }
-#matrix .cell.k-breakable { background: #7d4e1255; color: #ffd8b5; }
-#matrix .cell.k-openHole { background: #f8514933; color: #ffa198; }
-#matrix .cell.k-borderedHole { background: #d2992233; color: #f2cc60; }
+#matrix .cell.k-wall { background: #2d333b; }
+#matrix .cell.k-crate { background: #7d4e1255; color: #ffd8b5; }
+#matrix .cell.k-hole { background: #f8514933; color: #ffa198; }
+#matrix .cell.k-rail { background: #d2992233; color: #f2cc60; }
+#matrix .cell.k-trigger { background: #a371f733; color: #d2a8ff; }
+
+/* A turned tile's character turns with it. */
+#matrix .cell .turned {
+  display: inline-block;
+  color: #58a6ff;
+}
 
 #matrix .head {
   height: 20px;

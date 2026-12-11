@@ -1,40 +1,23 @@
-// Holes in the floor (docs/design-decisions.md, D12).
+// Holes and triggers (docs/design-decisions.md, D12 and D17).
 //
-// A hole is a logic cell with kind "hole" (walls.js): the built-in "o" (open) and "O"
-// (bordered), or a level's own in `cells`. Its look comes from the art layer: shaft
-// tiles marked with `hole` (floor.js checks the two match).
-// - open:     ground units can walk in. Touching it makes them fall: the player dies,
-//             an enemy is killed.
-// - bordered: the guardrail blocks ground movement like a wall.
-// Shots fly over both. Ground enemies' pathfinding avoids both. What shows through
-// the hole is the dark background for now (the painted deep layer comes later).
-// Uses globals from game.js / walls.js (CONFIG, mergeCells, cellKind,
-// playerWallPush, circleWallPush) at call time.
+// A trigger is a tile whose collider has the "trigger" attribute and an action
+// (levels/tiles.js). walls.js builds them from the room (buildColliders):
+//   triggers  - every trigger collider: { x, y, w, h, action, cells }
+//   openHoles - the triggers with action "fall": open holes. Touching one makes ground
+//               units fall: the player dies, an enemy is killed. Their rect is the
+//               collider rect set in tiles.js (for the shafts, the middle of the pit).
+// Enemies and pathfinding keep clear of harmful triggers (TRIGGER_ACTIONS); shots fly
+// over them. Guardrails are impassable tiles (barriers in walls.js), not triggers.
+// What shows through a hole is the level's deep layer (floor.js).
+// Uses globals from config.js / walls.js (CONFIG, playerWallPush, circleWallPush)
+// at call time.
 
 const HOLE = {
-  rimInset: 8,    // px of an open hole's edge that's still floor (the shaft art's rim)
-  fallTime: 0.6,  // seconds the fall animation takes
+  fallTime: 0.6,   // seconds the fall animation takes
 };
 
-const openHoles = [];      // where touching means falling: hole cells inset by the rim
-const borderedHoles = [];  // full hole cells; block ground movement (walls.js, movementBlockers)
-
-// Rebuilt with the room's walls (buildWalls). Neighbouring hole cells merge into
-// rectangles, like solid walls.
-function buildHoles(room) {
-  openHoles.length = 0;
-  borderedHoles.length = 0;
-  const G = CONFIG.gridSize;
-  const k = HOLE.rimInset;
-  const kind = (c, r) => cellKind(room[r][c]);
-
-  for (const m of mergeCells(room, (c, r) => kind(c, r) === "openHole")) {
-    openHoles.push({ x: m.col * G + k, y: m.row * G + k, w: m.cols * G - 2 * k, h: m.rows * G - 2 * k });
-  }
-  for (const m of mergeCells(room, (c, r) => kind(c, r) === "borderedHole")) {
-    borderedHoles.push({ x: m.col * G, y: m.row * G, w: m.cols * G, h: m.rows * G });
-  }
-}
+const triggers = [];   // every trigger collider in the room
+const openHoles = [];  // triggers with action "fall"
 
 // The open hole the player's base touches, or null.
 function playerOpenHole() {

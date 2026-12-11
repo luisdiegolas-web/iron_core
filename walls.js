@@ -1,8 +1,12 @@
-// Walls: axis-aligned blocks that stop shots and block the player.
-// Two kinds:
-//   "solid"     — indestructible
-//   "breakable" — has HP, cracks as it takes shots, shatters when HP hits 0
-// Uses globals from game.js / shots.js (ctx, player, CONFIG, width, height, SHOT, spawnImpact) at call time.
+// Rooms and collision. A room is one CSV grid of tile characters (levels/tiles.js);
+// each tile's collider says how it collides. From the grid this file builds:
+//   walls    - colliders that stop shots ("solid", or "breakable": has HP, cracks as it
+//              takes shots, turns into its `becomes` tile when destroyed)
+//   barriers - impassable colliders that don't stop shots (guardrails)
+//   triggers - trigger colliders; the open holes among them are in openHoles (holes.js)
+// Uses globals from config.js / game.js / shots.js / floor.js / holes.js (CONFIG, ctx,
+// player, SHOT, spawnImpact, invalidateFloor, openHoles, triggers) and TILES
+// (levels/tiles.js) at call time.
 
 const WALL = {
   solid: { fill: "#2d333b", stroke: "#768390", inner: "#22272e" },
@@ -12,92 +16,163 @@ const WALL = {
   debrisCount: 14,
 };
 
-// ---------- Levels and rooms ----------
-// Level files register themselves here. levels/<level>/level.js adds the level, its
-// map, and its `cells` (logic) and `tiles` (art). Each room is two files (D13):
-//   room-<id>.js        the logic layer: what each cell does (floor, walls, holes)
-//   room-<id>-tiles.js  the art layer: which tile each cell draws (floor.js)
-// Both are CONFIG.arenaRows strings of CONFIG.arenaCols characters.
+// ---------- Levels, tiles and rooms ----------
+// Level files register themselves here: levels/<level>/level.js adds the level (name,
+// start room, map, deep layer); each room-<id>.js adds one room, a CSV grid.
 const LEVELS = {};
 
-// Built-in logic characters. A level's `cells` adds more and can override these; a
-// level entry is merged over the built-in one, so `"x": { hp: 60 }` keeps x breakable.
-// Each cell:
-//   kind      - "floor" (default), "solid", "breakable" or "hole"
-//   hole      - holes: "open" (touching it means falling) or "bordered" (blocks movement)
-//   hp        - breakable: hit points (default WALL.breakable.hp)
-//   destroyed - breakable: the logic character its cell becomes when destroyed
-//               (default "."). The art doesn't change: the art layer already shows
-//               what's under the wall.
-const DEFAULT_CELLS = {
-  ".": { kind: "floor" },
-  "#": { kind: "solid" },
-  "x": { kind: "breakable" },
-  "o": { kind: "hole", hole: "open" },
-  "O": { kind: "hole", hole: "bordered" },
+const TILE_ATTRIBUTES = ["impassable", "block_shots", "breakable", "trigger"];
+// Trigger actions. Harmful ones are kept clear of by enemies and pathfinding.
+const TRIGGER_ACTIONS = {
+  fall: { harmful: true },     // open hole (holes.js)
+  damage: { harmful: true },   // reserved: no effect yet
 };
-const CELL_KINDS = ["floor", "solid", "breakable", "hole"];
+const ROTATIONS = [0, 90, 180, 270];
 
 function currentLevel() {
   return LEVELS[CONFIG.startLevel];
 }
 
-// The logic cell for a character: the level's entry merged over the built-in one, or
-// null for a character neither defines.
-function cellSpec(ch) {
-  const own = (currentLevel().cells || {})[ch];
-  const base = DEFAULT_CELLS[ch];
-  if (!own && !base) return null;
-  return { kind: "floor", ...base, ...own };
+// The tile for a character (levels/tiles.js), or null.
+function tileSpec(ch) {
+  return (typeof TILES !== "undefined" && TILES[ch]) || null;
 }
 
-// The room being played, as written in its logic file: the start room of
-// CONFIG.startLevel. During play the game uses liveRoom, a copy that changes.
-function currentRoom() {
-  const level = currentLevel();
-  for (const m of levelProblems(level)) console.warn(m);
-  return level.rooms[level.start];
+function tileSize(ch) {
+  const t = tileSpec(ch);
+  return Math.max(1, Math.round((t && t.size) || 1));
 }
 
-// The start room's art layer (room-<id>-tiles.js), or null if it has none.
-function currentRoomTiles() {
-  const level = currentLevel();
-  return (level.roomTiles || {})[level.start] || null;
+function tileHas(ch, attribute) {
+  const t = tileSpec(ch);
+  return !!(t && t.collider && (t.collider.attributes || []).includes(attribute));
 }
 
-// Mistakes in a level's cells and tiles, and rooms named in the map (or as the start)
-// without both files loaded. Returns messages; the game logs them, the editor lists them.
+function tileAction(ch) {
+  const t = tileSpec(ch);
+  return tileHas(ch, "trigger") ? t.collider.action : undefined;
+}
+
+// What a breakable tile turns into when destroyed (default ".").
+function becomesChar(ch) {
+  const t = tileSpec(ch);
+  return (t && t.becomes) || ".";
+}
+
+function breakableHp(ch) {
+  const t = tileSpec(ch);
+  return (t && t.hp) || WALL.breakable.hp;
+}
+
+// Where a breakable tile ends up once every stage is destroyed: { ch, path, loop }.
+// For anything that isn't breakable, that's the character itself.
+function becomesEnd(ch) {
+  const path = [ch];
+  while (tileHas(ch, "breakable")) {
+    ch = becomesChar(ch);
+    if (path.includes(ch)) return { ch, path: [...path, ch], loop: true };
+    path.push(ch);
+  }
+  return { ch, path, loop: false };
+}
+
+// The tile drawn on the floor for a cell: its own art; for a breakable tile without
+// art, what it turns into (so the floor is right when it breaks); "." for an unknown
+// character; null for a tile without art that doesn't break (a wall covers its cell,
+// so nothing is drawn there and it takes no part in anchoring floor tiles).
+function floorCharFor(ch) {
+  const t = tileSpec(ch);
+  if (!t) return ".";
+  if (t.file) return ch;
+  if (tileHas(ch, "breakable")) {
+    const end = becomesEnd(ch);
+    if (!end.loop && tileSpec(end.ch) && tileSpec(end.ch).file) return end.ch;
+  }
+  return null;
+}
+
+// Where each cell's tile starts: a grid of [col, row] anchors. Reading left to right,
+// top to bottom, a size x size tile starts at the first cell of its character that
+// no earlier tile covers, and covers the cells holding that character in the
+// size x size block from there. 1x1 tiles (and unknown or null cells) anchor to
+// themselves. So a 2x2 floor written from (1,1) is drawn as tiles starting at (1,1).
+function tileAnchors(chars) {
+  const out = chars.map((row) => row.map(() => null));
+  for (let r = 0; r < chars.length; r++) {
+    for (let c = 0; c < chars[r].length; c++) {
+      if (out[r][c]) continue;
+      const ch = chars[r][c];
+      const d = ch !== null && tileSpec(ch) ? tileSize(ch) : 1;
+      for (let rr = r; rr < Math.min(r + d, chars.length); rr++) {
+        for (let cc = c; cc < Math.min(c + d, chars[rr].length); cc++) {
+          if (!out[rr][cc] && chars[rr][cc] === ch) out[rr][cc] = [c, r];
+        }
+      }
+    }
+  }
+  return out;
+}
+
+// What each cell shows on the floor (floorCharFor), as a grid. Anchors are taken from
+// it, so they don't change as crates break: a 2x2 cover of crates over a shaft is
+// anchored as the shaft it hides, whichever crate breaks first.
+function drawnGrid(chars) {
+  return chars.map((row) => row.map(floorCharFor));
+}
+
+// Mistakes in the master tile list. Returns messages.
+function tileProblems() {
+  const out = [];
+  if (typeof TILES === "undefined") return ["levels/tiles.js isn't loaded: no tiles"];
+  if (!TILES["."]) out.push('Tiles: there\'s no "." (the default tile)');
+  for (const [ch, t] of Object.entries(TILES)) {
+    const say = (msg) => out.push(`Tile "${ch}": ${msg}`);
+    if (ch.length !== 1) say("tile characters are one character");
+    if (ch === "," || /\s/.test(ch)) say("can't be a comma or a space (the room grid uses them)");
+    if (t.dimension !== undefined) say('"dimension" was renamed to "size"');
+    if (t.hole !== undefined) say('"hole" is gone: use a collider (trigger + action "fall", or impassable)');
+    const d = t.size === undefined ? 1 : t.size;
+    if (!(Number.isInteger(d) && d >= 1)) say(`size ${d}; use a whole number of cells, 1 or more`);
+    if (/[A-Z]/.test(ch) && d !== 2) say(`is ${d}x${d}, but capital letters are 2x2 tiles`);
+    if (/[a-z]/.test(ch) && d !== 1) say(`is ${d}x${d}, but lowercase letters are 1x1 tiles`);
+    const col = t.collider;
+    if (!t.file && !col) say("has no file and no collider: it draws nothing and does nothing");
+    if (col) {
+      const attrs = col.attributes || [];
+      for (const a of attrs) if (!TILE_ATTRIBUTES.includes(a)) say(`unknown attribute "${a}"; use ${TILE_ATTRIBUTES.join(", ")}`);
+      if (!attrs.length) say("collider has no attributes");
+      if (col.rect !== undefined) {
+        const r = col.rect;
+        const ok = Array.isArray(r) && r.length === 4 && r.every((v) => v >= 0 && v <= 1) && r[0] < r[2] && r[1] < r[3];
+        if (!ok) say("rect must be [x0, y0, x1, y1] in fractions 0–1, with x0 < x1 and y0 < y1");
+      }
+      if (attrs.includes("trigger")) {
+        if (!col.action) say("is a trigger without an action");
+        else if (!(col.action in TRIGGER_ACTIONS)) say(`unknown action "${col.action}"; use ${Object.keys(TRIGGER_ACTIONS).join(", ")}`);
+      } else if (col.action !== undefined) {
+        say("has an action but isn't a trigger");
+      }
+      if (attrs.includes("breakable") && !attrs.includes("block_shots")) say("is breakable but doesn't block shots, so shots can't break it");
+    }
+    if (tileHas(ch, "breakable")) {
+      const end = becomesEnd(ch);
+      if (!tileSpec(end.ch)) say(`becomes unknown tile "${end.ch}"`);
+      else if (end.loop) say(`becomes itself in a loop (${end.path.join(" → ")})`);
+    } else if (t.hp !== undefined || t.becomes !== undefined) {
+      say("sets hp/becomes but isn't breakable");
+    }
+  }
+  return out;
+}
+
+// Mistakes in a level file, and rooms named in the map (or as the start) that aren't
+// loaded. Returns messages; the game logs them, the editor lists them.
 function levelProblems(level) {
   const out = [];
   const say = (msg) => out.push(`Level "${level.name}": ${msg}`);
-  for (const [ch, own] of Object.entries(level.cells || {})) {
-    const c = cellSpec(ch);
-    if (!CELL_KINDS.includes(c.kind)) say(`cell "${ch}" has kind "${c.kind}"; use ${CELL_KINDS.join(", ")}`);
-    if (c.kind === "hole" && c.hole !== "open" && c.hole !== "bordered") {
-      say(`cell "${ch}" is a hole with hole "${c.hole}"; use "open" or "bordered"`);
-    }
-    if (c.kind !== "breakable" && (own.destroyed !== undefined || own.hp !== undefined)) {
-      say(`cell "${ch}" sets destroyed/hp but isn't breakable`);
-    }
-    if (c.kind === "breakable") {
-      const end = destroyedEnd(ch);
-      if (!cellSpec(end.ch)) say(`cell "${ch}" is destroyed into unknown cell "${end.ch}"`);
-      else if (end.loop) say(`cell "${ch}" is destroyed in a loop (${end.path.join(" → ")})`);
-    }
-  }
-  for (const [ch, t] of Object.entries(level.tiles || {})) {
-    if (t.kind !== undefined || t.hp !== undefined || t.destroyed !== undefined) {
-      say(`tile "${ch}" has logic settings (kind/hp/destroyed); those go in "cells"`);
-    }
-    if (!t.file) say(`tile "${ch}" has no file`);
-    if (t.hole !== undefined && t.hole !== "open" && t.hole !== "bordered") {
-      say(`tile "${ch}" has hole "${t.hole}"; use "open" or "bordered"`);
-    }
-    // Letters say the tile's size: capitals are 2x2, lowercase 1x1.
-    const d = t.dimension || 1;
-    if (/[A-Z]/.test(ch) && d !== 2) say(`tile "${ch}" is ${d}x${d}, but capital letters are 2x2 tiles`);
-    if (/[a-z]/.test(ch) && d !== 1) say(`tile "${ch}" is ${d}x${d}, but lowercase letters are 1x1 tiles`);
-  }
+  if (level.cells !== undefined) say('"cells" is no longer used: walls, crates and holes are tiles in levels/tiles.js');
+  if (level.tiles !== undefined) say('"tiles" moved to levels/tiles.js (shared by every level)');
+  if (level.roomTiles !== undefined) say('"roomTiles" is no longer used: each room is one CSV grid in room-<id>.js');
   if (level.deep !== undefined) {
     if (!level.deep.file) say('"deep" has no file');
     const dk = level.deep.darken;
@@ -108,13 +183,13 @@ function levelProblems(level) {
   const ids = new Set(level.map.join("").replace(/\./g, ""));
   ids.add(level.start);
   for (const id of ids) {
-    if (!level.rooms[id]) say(`room "${id}" isn't loaded (missing room-${id}.js?)`);
-    else if (!(level.roomTiles || {})[id]) say(`room "${id}" has no art layer (missing room-${id}-tiles.js?)`);
+    if (level.rooms[id] === undefined) say(`room "${id}" isn't loaded (missing room-${id}.js?)`);
+    else if (typeof level.rooms[id] !== "string") say(`room "${id}" isn't a CSV grid (the old format?)`);
   }
   return out;
 }
 
-// A room grid's size problems (logic or art). Returns messages.
+// A room grid's size problems. Returns messages.
 function gridSizeProblems(grid, label) {
   const out = [];
   if (grid.length !== CONFIG.arenaRows) out.push(`${label} has ${grid.length} rows, expected ${CONFIG.arenaRows}`);
@@ -124,71 +199,183 @@ function gridSizeProblems(grid, label) {
   return out;
 }
 
-// A logic room's problems: size and unknown characters. Returns messages.
-function roomProblems(room) {
-  const out = gridSizeProblems(room, "Room");
-  room.forEach((row, r) => {
-    for (const ch of row) if (!cellSpec(ch)) out.push(`Room row ${r}: unknown cell "${ch}", using floor`);
+// Reads a room's CSV text: one line per row, cells separated by commas, each cell a
+// tile character with an optional rotation in degrees ("K", "K90"). Blank lines are
+// skipped. Returns { chars, rot, problems }: grids of characters and of degrees.
+function parseRoom(text) {
+  const problems = [];
+  const chars = [];
+  const rot = [];
+  if (typeof text !== "string") {
+    return { chars, rot, problems: ["Room isn't a CSV grid"] };
+  }
+  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter((l) => l);
+  lines.forEach((line, r) => {
+    const rowChars = [];
+    const rowRot = [];
+    for (const raw of line.split(",")) {
+      const token = raw.trim();
+      if (!token) {
+        problems.push(`Room row ${r}: an empty cell, using "."`);
+        rowChars.push(".");
+        rowRot.push(0);
+        continue;
+      }
+      let deg = 0;
+      if (token.length > 1) {
+        deg = Number(token.slice(1));
+        if (!ROTATIONS.includes(deg)) {
+          problems.push(`Room row ${r}: "${token}" has rotation ${token.slice(1)}; use 0, 90, 180 or 270`);
+          deg = 0;
+        }
+      }
+      rowChars.push(token[0]);
+      rowRot.push(deg);
+    }
+    chars.push(rowChars);
+    rot.push(rowRot);
   });
+  problems.push(...roomGridProblems(chars, rot));
+  return { chars, rot, problems };
+}
+
+// Problems with a room grid: size, unknown tiles, and a multi-cell tile whose cells
+// disagree on rotation (the rotation of the cell where it starts is used). Returns
+// messages.
+function roomGridProblems(chars, rot) {
+  const out = gridSizeProblems(chars, "Room");
+  const anchors = tileAnchors(chars);
+  chars.forEach((row, r) => row.forEach((ch, c) => {
+    if (!tileSpec(ch)) {
+      out.push(`Room row ${r}, col ${c}: unknown tile "${ch}", using "."`);
+      return;
+    }
+    const d = tileSize(ch);
+    if (d === 1) return;
+    const [c0, r0] = anchors[r][c];
+    const anchor = rot[r0] ? rot[r0][c0] : 0;
+    if (rot[r][c] !== anchor) {
+      out.push(`Room row ${r}, col ${c}: "${ch}${rot[r][c]}" is part of a ${d}x${d} tile that starts at ` +
+        `row ${r0}, col ${c0}, whose rotation (${anchor}) is used`);
+    }
+  }));
   return out;
 }
 
-// The room being played: a copy of the logic file's matrix as arrays of characters.
-// Destroying a breakable wall changes its cell (see destroyWall).
+// The room being played, parsed from its file: the start room of CONFIG.startLevel.
+// Logs the level's, the tiles' and the room's problems.
+function currentRoom() {
+  const level = currentLevel();
+  for (const m of tileProblems()) console.warn(m);
+  for (const m of levelProblems(level)) console.warn(m);
+  const room = parseRoom(level.rooms[level.start]);
+  for (const m of room.problems) console.warn(m);
+  return room;
+}
+
+// The room being played: copies of the parsed grids (characters, rotations in
+// degrees). Destroying a breakable tile changes its cells (see destroyWall).
 let liveRoom = [];
+let liveRotation = [];
 
 const walls = [];
+const barriers = [];
+let blockers = [];        // walls that are impassable, plus barriers (movementBlockers)
 const debris = [];
 
-function makeWall(col, row, wc, hc, type, hp = WALL.breakable.hp) {
-  const G = CONFIG.gridSize;
+function makeWall(x, y, w, h, type, opts = {}) {
   return {
-    col,
-    row,
-    x: col * G,
-    y: row * G,
-    w: wc * G,
-    h: hc * G,
+    x,
+    y,
+    w,
+    h,
     type,
-    hp: type === "breakable" ? hp : Infinity,
-    maxHp: type === "breakable" ? hp : Infinity,
+    cells: opts.cells || [],          // the room cells it covers, [[col, row], ...]
+    impassable: opts.impassable !== false,
+    placeholder: !!opts.placeholder,  // drawn with the built-in wall/crate look (no art)
+    hp: type === "breakable" ? opts.hp : Infinity,
+    maxHp: type === "breakable" ? opts.hp : Infinity,
     hitTimer: 0,
-    cracks: type === "breakable" ? makeCracks(wc * G, hc * G) : null,
+    cracks: type === "breakable" ? makeCracks(w, h) : null,
   };
 }
 
-// What a logic character is: "solid", "breakable", "openHole", "borderedHole"
-// (holes.js) or "floor" (also for unknown characters).
-function cellKind(ch) {
-  const c = cellSpec(ch);
-  if (!c) return "floor";
-  if (c.kind === "solid" || c.kind === "breakable") return c.kind;
-  if (c.kind === "hole" && c.hole === "open") return "openHole";
-  if (c.kind === "hole" && c.hole === "bordered") return "borderedHole";
-  return "floor";
+function intersect(a, b) {
+  const x = Math.max(a.x, b.x);
+  const y = Math.max(a.y, b.y);
+  const w = Math.min(a.x + a.w, b.x + b.w) - x;
+  const h = Math.min(a.y + a.h, b.y + b.h) - y;
+  return w > 0 && h > 0 ? { x, y, w, h } : null;
 }
 
-// What a breakable cell becomes when destroyed (default ".").
-function destroyedChar(ch) {
-  const c = cellSpec(ch);
-  return (c && c.destroyed) || ".";
+// Turns a rect [x0, y0, x1, y1] (fractions of a tile) clockwise by deg around the
+// tile's center, the way the tile's art is turned.
+function rotateRect(rect, deg) {
+  const turn = ([x, y]) => {
+    if (deg === 90) return [1 - y, x];
+    if (deg === 180) return [1 - x, 1 - y];
+    if (deg === 270) return [y, 1 - x];
+    return [x, y];
+  };
+  const [a, b] = [turn([rect[0], rect[1]]), turn([rect[2], rect[3]])];
+  return [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])];
 }
 
-// Where a breakable cell ends up once every stage is destroyed: { ch, path, loop }.
-// For anything that isn't breakable, that's the character itself.
-function destroyedEnd(ch) {
-  const path = [ch];
-  while (cellKind(ch) === "breakable") {
-    ch = destroyedChar(ch);
-    if (path.includes(ch)) return { ch, path: [...path, ch], loop: true };
-    path.push(ch);
+// The colliders in a room grid: one per tile (a size x size block starting at its
+// anchor, tileAnchors, turned by the anchor cell's rotation), clipped to the cells
+// that hold that tile. Each: { x, y, w, h, ch, attributes, action, cells }.
+function roomColliders(chars, rot) {
+  const G = CONFIG.gridSize;
+  const rows = Math.min(chars.length, CONFIG.arenaRows);
+  const cols = CONFIG.arenaCols;
+  const drawn = drawnGrid(chars);
+  const drawnAnchors = tileAnchors(drawn);   // what's drawn: stable as crates break
+  const ownAnchors = tileAnchors(chars);     // for multi-cell tiles without art
+  const anchorOf = (c, r) =>
+    (drawn[r][c] === chars[r][c] ? drawnAnchors : ownAnchors)[r][c];
+  const out = [];
+  const done = new Set();
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      if (done.has(r * cols + c)) continue;
+      const ch = chars[r][c];
+      const t = tileSpec(ch);
+      if (!t || !t.collider) continue;
+      const d = tileSize(ch);
+      const [c0, r0] = d === 1 ? [c, r] : anchorOf(c, r);
+      const deg = rot[r0] && rot[r0][c0] !== undefined ? rot[r0][c0] : 0;
+      const [x0, y0, x1, y1] = rotateRect(t.collider.rect || [0, 0, 1, 1], deg);
+      const size = d * G;
+      const full = { x: c0 * G + x0 * size, y: r0 * G + y0 * size, w: (x1 - x0) * size, h: (y1 - y0) * size };
+      const cells = [];
+      for (let rr = r0; rr < Math.min(r0 + d, rows); rr++) {
+        for (let cc = c0; cc < Math.min(c0 + d, cols); cc++) {
+          if (chars[rr][cc] !== ch) continue;
+          const [ac, ar] = d === 1 ? [cc, rr] : anchorOf(cc, rr);
+          if (ac === c0 && ar === r0) cells.push([cc, rr]);
+        }
+      }
+      for (const [cc, rr] of cells) done.add(rr * cols + cc);
+      const info = { ch, attributes: t.collider.attributes || [], action: t.collider.action };
+      if (cells.length === d * d) {
+        out.push({ ...full, ...info, cells });
+      } else {
+        for (const [cc, rr] of cells) {
+          const part = intersect(full, { x: cc * G, y: rr * G, w: G, h: G });
+          if (part) out.push({ ...part, ...info, cells: [[cc, rr]] });
+        }
+      }
+    }
   }
-  return { ch, path, loop: false };
+  return out;
 }
 
-function breakableHp(ch) {
-  const c = cellSpec(ch);
-  return (c && c.hp) || WALL.breakable.hp;
+// A plain wall: no art, whole-cell 1x1, stops shots, not breakable. Neighbouring
+// ones merge into one block (drawn as one, and no seams to snag on).
+function isPlainWall(ch) {
+  const t = tileSpec(ch);
+  return !!(t && !t.file && t.collider && !t.collider.rect && tileSize(ch) === 1 &&
+    tileHas(ch, "block_shots") && !tileHas(ch, "breakable"));
 }
 
 // Merges the room cells where test(col, row) is true into rectangles: horizontal
@@ -219,32 +406,70 @@ function mergeCells(room, test) {
   return out;
 }
 
-// Builds the walls (and holes) of the current room from its file, restoring anything
-// destroyed. Breakable cells stay 1x1 so each block breaks on its own. Solid cells
-// merge into rectangles so a wall draws as one block, not a row of tiles.
-function buildWalls() {
+// Builds walls, barriers and triggers (and open holes) from the live room. Breakable
+// tiles keep their damage across rebuilds.
+function buildColliders() {
+  const G = CONFIG.gridSize;
+  const damaged = new Map();   // "col,row" of a breakable's first cell -> its state
+  for (const w of walls) {
+    if (w.type === "breakable" && w.cells.length) damaged.set(w.cells[0].join(","), w);
+  }
   walls.length = 0;
-  debris.length = 0;
-  invalidateFloor();   // floor.js: the floor is redrawn for the (re)built room
-  const room = currentRoom();
-  liveRoom = room ? room.map((row) => [...row]) : [];
-  if (!room) {         // levelProblems() already warned
-    buildHoles(liveRoom);
-    return;
-  }
-  for (const m of roomProblems(room)) console.warn(m);
-  for (const m of roomTilesProblems(currentRoomTiles(), room)) console.warn(m);   // floor.js
-  const kind = (c, r) => cellKind(liveRoom[r][c]);
+  barriers.length = 0;
+  triggers.length = 0;     // holes.js
+  openHoles.length = 0;    // holes.js
 
-  for (const m of mergeCells(liveRoom, (c, r) => kind(c, r) === "solid")) {
-    walls.push(makeWall(m.col, m.row, m.cols, m.rows, "solid"));
-  }
-  for (let r = 0; r < Math.min(liveRoom.length, CONFIG.arenaRows); r++) {
-    for (let c = 0; c < CONFIG.arenaCols; c++) {
-      if (kind(c, r) === "breakable") walls.push(makeWall(c, r, 1, 1, "breakable", breakableHp(liveRoom[r][c])));
+  // Plain walls merge per character.
+  const plain = new Set(liveRoom.flat().filter(isPlainWall));
+  for (const ch of plain) {
+    for (const m of mergeCells(liveRoom, (c, r) => liveRoom[r][c] === ch)) {
+      const cells = [];
+      for (let rr = m.row; rr < m.row + m.rows; rr++) for (let cc = m.col; cc < m.col + m.cols; cc++) cells.push([cc, rr]);
+      walls.push(makeWall(m.col * G, m.row * G, m.cols * G, m.rows * G, "solid",
+        { cells, impassable: tileHas(ch, "impassable"), placeholder: true }));
     }
   }
-  buildHoles(liveRoom);    // holes.js
+
+  for (const col of roomColliders(liveRoom, liveRotation)) {
+    if (plain.has(col.ch)) continue;
+    const has = (a) => col.attributes.includes(a);
+    const rect = { x: col.x, y: col.y, w: col.w, h: col.h };
+    if (has("block_shots")) {
+      const breakable = has("breakable");
+      const wall = makeWall(rect.x, rect.y, rect.w, rect.h, breakable ? "breakable" : "solid", {
+        cells: col.cells,
+        impassable: has("impassable"),
+        placeholder: !tileSpec(col.ch).file,
+        hp: breakableHp(col.ch),
+      });
+      const before = breakable && damaged.get(col.cells[0].join(","));
+      if (before && before.maxHp === wall.maxHp) {
+        wall.hp = before.hp;
+        wall.cracks = before.cracks;
+        wall.hitTimer = before.hitTimer;
+      }
+      walls.push(wall);
+    } else if (has("impassable")) {
+      barriers.push(rect);
+    }
+    if (has("trigger")) {
+      const trigger = { ...rect, action: col.action, cells: col.cells };
+      triggers.push(trigger);
+      if (col.action === "fall") openHoles.push(rect);
+    }
+  }
+  blockers = walls.filter((w) => w.impassable).concat(barriers);
+}
+
+// Builds the current room from its file, restoring anything destroyed.
+function buildWalls() {
+  debris.length = 0;
+  const room = currentRoom();
+  liveRoom = room.chars.map((row) => [...row]);
+  liveRotation = room.rot.map((row) => [...row]);
+  walls.length = 0;        // a fresh room: no damage carried over
+  buildColliders();
+  invalidateFloor();       // floor.js: the floor is redrawn for the (re)built room
 }
 
 // A few random crack lines per breakable block, revealed as it loses HP.
@@ -328,19 +553,14 @@ function onWallHit(wall, hit, shot) {
   if (wall.hp <= 0) destroyWall(wall);
 }
 
-// A breakable wall's cell becomes its `destroyed` logic character: floor, a hole
-// (holes are rebuilt, so a revealed shaft is deadly), or another wall (multi-stage).
-// The art layer doesn't change: it already shows what was under the wall.
+// A breakable tile's cells turn into its `becomes` tile (same rotation): floor, a
+// shaft (a revealed hole is deadly right away), or another breakable (multi-stage).
 function destroyWall(wall) {
   walls.splice(walls.indexOf(wall), 1);
   spawnDebris(wall.x, wall.y, wall.w, wall.h, WALL.breakable.fill, WALL.breakable.stroke);
-
-  const next = destroyedChar(liveRoom[wall.row][wall.col]);
-  liveRoom[wall.row][wall.col] = next;
-  const kind = cellKind(next);
-  if (kind === "breakable") walls.push(makeWall(wall.col, wall.row, 1, 1, "breakable", breakableHp(next)));
-  else if (kind === "solid") walls.push(makeWall(wall.col, wall.row, 1, 1, "solid"));
-  buildHoles(liveRoom);   // holes.js
+  for (const [c, r] of wall.cells) liveRoom[r][c] = becomesChar(liveRoom[r][c]);
+  buildColliders();
+  invalidateFloor();   // floor.js: the cells' art changed
 }
 
 // Burst of tumbling chunks from a rectangular area. Used by breakable walls and enemies.
@@ -389,9 +609,10 @@ function circleWallPush(x, y, r, wall) {
   return { x: 0, y: bottom + r };
 }
 
-// Walls and bordered holes (holes.js) both block ground movement; shots only hit walls.
+// What blocks ground movement: impassable walls and barriers (guardrails). Shots only
+// hit walls (shots.js).
 function movementBlockers() {
-  return borderedHoles.length ? walls.concat(borderedHoles) : walls;
+  return blockers;
 }
 
 function resolveCircleWalls(obj, r) {
@@ -532,6 +753,7 @@ function drawBreakableWall(w) {
 
 function drawWalls() {
   for (const w of walls) {
+    if (!w.placeholder) continue;   // tiles with art are drawn with the floor (floor.js)
     if (w.type === "breakable") drawBreakableWall(w);
     else drawSolidWall(w);
   }

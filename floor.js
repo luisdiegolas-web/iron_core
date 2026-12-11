@@ -1,4 +1,4 @@
-// Floor: the room's art layer (docs/design-decisions.md, D11 and D13), and the deep
+// Floor: the room's tile art (docs/design-decisions.md, D11, D13 and D17), and the deep
 // layer under it.
 //
 // The deep layer is one painted image per level (level.deep), seen through the holes:
@@ -7,34 +7,31 @@
 //   darken - 0..1, how much black is laid over it so it reads as far below (default 0.45)
 //   blur   - px of blur, for the same reason (default 0)
 //
-// Each room has an art layer, room-<id>-tiles.js: a grid of tile characters, separate
-// from the logic layer (room-<id>.js). The level's `tiles` (level.js) says what each
-// tile character draws:
-//   ".": { file: "04_armored_floor_512.png", dimension: 2 }
-//   file      - image in TILE_DIR
-//   dimension - how many cells per side one tile image covers (2 = a 2x2-cell tile)
-//   hole      - "open" / "bordered" marks shaft art, which must sit on a hole of that
-//               kind in the logic layer (roomTilesProblems)
-// Tiles are anchored to the room grid: cell (col, row) shows part
-// (col % dimension, row % dimension) of its tile, so a dimension x dimension block
-// starting on a multiple of dimension shows one whole tile.
-// "." is the default tile: drawn for unknown characters, and everywhere in a room
-// with no art layer.
+// The floor is what the room grid's tiles look like (levels/tiles.js): each cell
+// draws its tile's image, turned by the rotation of the cell where its tile starts.
+//   file - image in TILE_DIR
+//   size - how many cells per side one tile image covers (2 = a 2x2-cell tile)
+// A 2x2 tile starts where it's written: reading the grid left to right, top to bottom,
+// at the first cell of its character not covered yet (walls.js, tileAnchors), and its
+// cells show their part of it. A tile without art draws its `becomes` tile if it's
+// breakable (so the floor is right when it breaks); walls draw nothing under them.
+// "." is the default tile: also drawn for unknown characters.
 //
-// The art layer doesn't change during play (a destroyed wall only changes the logic),
-// so the floor is drawn once into floorCache and redrawn only when the room is
-// rebuilt, a tile image finishes loading, or the pixel density changes.
-// renderRoomBase() (deep layer + floor) works for any level and art grid, so the room
-// editor uses it too.
+// The game draws its floor once into floorCache and redraws it only when the room is
+// rebuilt, a breakable tile is destroyed, a tile image finishes loading, or the pixel
+// density changes. renderRoomBase() (deep layer + floor) works for any level and room
+// grid, so the room editor uses it too.
 // Uses globals from config.js / game.js / walls.js (CONFIG, ctx, width, height,
-// canvasDpr, currentLevel, currentRoomTiles, cellKind, destroyedEnd) at call time.
+// canvasDpr, currentLevel, liveRoom, liveRotation, tileSpec, tileSize, drawnGrid,
+// tileAnchors)
+// and TILES (levels/tiles.js) at call time.
 
 const TILE_DIR = "Resources/Tiles/";
 const DEEP_DIR = "Resources/Backgrounds/";
 const DEEP_DEFAULTS = { darken: 0.45, blur: 0 };
 
 const tileImages = {};     // file name -> Image, loaded once
-const scaledTiles = {};    // "file@size" -> the image scaled to size x size px
+const scaledTiles = {};    // "file@size@deg" -> the image scaled to size x size px, turned
 const floorListeners = []; // called whenever the floor needs redrawing (the editor adds one)
 let floorCache = null;     // the game's prerendered floor (canvas), or null when it needs redrawing
 
@@ -94,9 +91,9 @@ function renderDeep(level, dpr) {
 }
 
 // The deep layer with the floor on top: what the game shows under walls and actors.
-// Holes in the floor art let the deep layer through.
-function renderRoomBase(level, art, dpr) {
-  const floor = renderFloor(level, art, dpr);
+// Holes in the floor art let the deep layer through. grid = { chars, rot }.
+function renderRoomBase(level, grid, dpr) {
+  const floor = renderFloor(grid, dpr);
   const deep = renderDeep(level, dpr);
   if (!deep) return floor;
   deep.getContext("2d").drawImage(floor, 0, 0);
@@ -126,25 +123,32 @@ function scaleTile(img, size) {
   return step(size, size);
 }
 
-// Draws an art grid (CONFIG.arenaRows rows of tile characters, strings or arrays)
-// with a level's tiles into a new canvas at pixel density dpr. With no art grid,
-// every cell draws ".". Tiles still loading are skipped (a redraw follows).
-function renderFloor(level, art, dpr) {
+// An image scaled to size x size px and turned clockwise by deg, made once and kept.
+function scaledTile(file, size, deg) {
+  const key = `${file}@${size}@${deg}`;
+  if (scaledTiles[key]) return scaledTiles[key];
+  const img = tileImage(file);
+  if (!img.complete || !img.naturalWidth) return null;
+  const flat = scaledTiles[`${file}@${size}@0`] || (scaledTiles[`${file}@${size}@0`] = scaleTile(img, size));
+  if (!deg) return flat;
+  const c = document.createElement("canvas");
+  c.width = size;
+  c.height = size;
+  const g = c.getContext("2d");
+  g.translate(size / 2, size / 2);
+  g.rotate((deg * Math.PI) / 180);
+  g.drawImage(flat, -size / 2, -size / 2);
+  scaledTiles[key] = c;
+  return c;
+}
+
+// Draws a room grid ({ chars, rot }: tile characters and rotations in degrees) into
+// a new canvas at pixel density dpr. With no grid, every cell draws ".". Tiles still
+// loading are skipped (a redraw follows when they load).
+function renderFloor(grid, dpr) {
   const cellPx = CONFIG.gridSize * dpr;
   const cols = CONFIG.arenaCols;
   const rows = CONFIG.arenaRows;
-
-  const tiles = {};
-  for (const [ch, t] of Object.entries(level.tiles || {})) {
-    if (!t.file) continue;
-    const img = tileImage(t.file);
-    if (!img.complete || !img.naturalWidth) continue;
-    const d = Math.max(1, Math.round(t.dimension || 1));
-    const size = Math.round(d * cellPx);
-    const key = `${t.file}@${size}`;
-    if (!scaledTiles[key]) scaledTiles[key] = scaleTile(img, size);
-    tiles[ch] = { canvas: scaledTiles[key], d, size };
-  }
 
   const c = document.createElement("canvas");
   c.width = Math.round(cols * cellPx);
@@ -152,14 +156,26 @@ function renderFloor(level, art, dpr) {
   const g = c.getContext("2d");
   const edge = (i) => Math.round(i * cellPx);   // cell edges on whole device pixels
 
+  // What each cell shows, and where each tile starts (walls.js, tileAnchors).
+  const chars = grid ? grid.chars : Array.from({ length: rows }, () => new Array(cols).fill("."));
+  const rot = grid ? grid.rot : [];
+  const drawn = drawnGrid(chars);
+  const anchors = tileAnchors(drawn);
+
   for (let r = 0; r < rows; r++) {
     for (let col = 0; col < cols; col++) {
-      const ch = art && art[r] ? art[r][col] : ".";
-      const tile = tiles[ch] || tiles["."];
-      if (!tile) continue;
-      const { canvas, d, size } = tile;
-      const px = col % d;
-      const py = r % d;
+      const ch = drawn[r] ? drawn[r][col] : null;
+      if (!ch) continue;                       // a wall covers this cell
+      const t = tileSpec(ch);
+      if (!t || !t.file) continue;
+      const d = tileSize(ch);
+      const [c0, r0] = anchors[r][col];
+      const deg = rot[r0] && rot[r0][c0] ? rot[r0][c0] : 0;
+      const size = Math.round(d * cellPx);
+      const canvas = scaledTile(t.file, size, deg);
+      if (!canvas) continue;
+      const px = col - c0;
+      const py = r - r0;
       const sx = Math.round((px * size) / d);
       const sy = Math.round((py * size) / d);
       const sw = Math.round(((px + 1) * size) / d) - sx;
@@ -172,43 +188,9 @@ function renderFloor(level, art, dpr) {
   return c;
 }
 
-// Problems with a room's art layer, checked against its logic layer. Returns messages.
-// - size and unknown tile characters
-// - shaft art (a tile with `hole`) must sit on a hole of the same kind, and every hole
-//   needs matching shaft art. Under a breakable wall, what counts is what the wall
-//   ends up as once destroyed (a crate hiding a shaft has shaft art under it).
-//   Solid walls are skipped: what's under them never shows.
-function roomTilesProblems(art, room) {
-  if (!art) return ["Room has no art layer (room-<id>-tiles.js); every cell draws \".\""];
-  const tiles = currentLevel().tiles || {};
-  const out = gridSizeProblems(art, "Art layer");
-  const kinds = { openHole: "open", borderedHole: "bordered" };
-  for (let r = 0; r < Math.min(art.length, room.length); r++) {
-    for (let c = 0; c < Math.min(art[r].length, room[r].length); c++) {
-      const ch = art[r][c];
-      const tile = tiles[ch];
-      if (!tile) {
-        out.push(`Art layer row ${r}, col ${c}: unknown tile "${ch}", drawing "."`);
-        continue;
-      }
-      const logic = room[r][c];
-      if (cellKind(logic) === "solid") continue;
-      const end = cellKind(destroyedEnd(logic).ch);
-      const want = kinds[end];            // the hole kind the logic needs, if any
-      const have = tile.hole;             // the hole kind the art shows, if any
-      if (want && have !== want) {
-        out.push(`Row ${r}, col ${c}: ${want} hole "${logic}" without ${want} shaft art (tile "${ch}")`);
-      } else if (!want && have) {
-        out.push(`Row ${r}, col ${c}: ${have} shaft art (tile "${ch}") on "${logic}", which isn't a hole`);
-      }
-    }
-  }
-  return out;
-}
-
-// The game's floor: the level's deep layer and the start room's art layer.
+// The game's floor: the level's deep layer and the live room.
 function buildFloorCache() {
-  return renderRoomBase(currentLevel(), currentRoomTiles(), canvasDpr || 1);
+  return renderRoomBase(currentLevel(), { chars: liveRoom, rot: liveRotation }, canvasDpr || 1);
 }
 
 function drawFloor() {

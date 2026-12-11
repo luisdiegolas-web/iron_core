@@ -25,11 +25,11 @@ Which image in `Resources/` draws which game object. The code side of this table
 
 ## Floor tiles (`Resources/Tiles/`)
 
-Floor tiles aren't in `SPRITES`: each level lists its own in `level.js` (`tiles`), each room's art layer (`room-<id>-tiles.js`) places them, and `floor.js` draws them. See `docs/room-creation.md`. The sandbox lists every tile below, so all of them are available in the room editor; the character is the sandbox's.
+Floor tiles aren't in `SPRITES`: they're listed once for every level in `levels/tiles.js` (`TILES`), each room's CSV grid places them, and `floor.js` draws them. See `docs/room-creation.md`. Every tile below is in `TILES`, so all of them are available in the room editor.
 
-In the sandbox, a capital letter is the tile at 2×2 and the same letter in lowercase is it at 1×1.
+A capital letter is the tile at 2×2 and the same letter in lowercase is it at 1×1.
 
-| File | Size | Sandbox chars (2×2 / 1×1) | Placed in the sandbox room |
+| File | Size | Chars (2×2 / 1×1) | Placed in the sandbox room |
 |---|---|---|---|
 | `01_coolant_walkway_512.png` | 512×512 | `A` / `a` | No |
 | `02_maintenance_hatch_512.png` | 512×512 | `B` / `b` | No |
@@ -38,17 +38,17 @@ In the sandbox, a capital letter is the tile at 2×2 and the same letter in lowe
 | `05_metal_grating_512.png` | 512×512 | `E` / `e` | `E`: one 4×2 patch |
 | `06_simple_armored_floor_512.png` | 512×512 | `F` / `f` | No (calmer version of 04) |
 | `07_simple_maintenance_hatch_512.png` | 512×512 | `G` / `g` | No |
-| `08_simple_grating_512.png` | 512×512 | `H` / `h` | `h`: under the crates |
+| `08_simple_grating_512.png` | 512×512 | `H` / `h` | `h`: left by the crates (`x`) |
 | `09_simple_glass_floor_512.png` | 512×512 | `I` / `i` | No |
 | `10_simple_coolant_floor_512.png` | 512×512 | `J` / `j` | No |
 
 ### Hole tiles
 
-Transparent in the middle; what shows through is the level's deep layer (see Backgrounds). Marked with `hole` in `tiles`, they must sit on a hole of the same kind in the logic layer (`o` open, `O` bordered).
+Transparent in the middle; what shows through is the level's deep layer (see Backgrounds). In `TILES`, open shafts have a `trigger` collider with `action: "fall"` whose `rect` is the middle of the pit (`[0.4, 0.4, 0.6, 0.6]`); guardrail shafts have an `impassable` collider (blocks walking, not shots).
 
-| File | Size | Kind | Sandbox chars (2×2 / 1×1) | Placed in the sandbox room |
+| File | Size | Kind | Chars (2×2 / 1×1) | Placed in the sandbox room |
 |---|---|---|---|---|
-| `01_rounded_shaft_512.png` | 512×512 | Open (rim only) | `K` / `k` | `K`: the open shaft, and under the tough crates |
+| `01_rounded_shaft_512.png` | 512×512 | Open (rim only) | `K` / `k` | `K`: the open shaft, and left by the tough crates (`y`) |
 | `02_reinforced_shaft_512.png` | 512×512 | Open | `L` / `l` | No |
 | `03_thin_shaft_512.png` | 512×512 | Open | `M` / `m` | No |
 | `04_vented_shaft_512.png` | 512×512 | Open | `N` / `n` | No |

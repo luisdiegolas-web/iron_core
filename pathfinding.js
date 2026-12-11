@@ -3,14 +3,16 @@
 // flood outward from the player's cell (a "flow field"): every reachable cell learns
 // how many steps it is from the player. An enemy just steps to whichever neighboring
 // cell is closer. Destroyed walls open new routes immediately because the grid is
-// rebuilt from the current wall list every time. Holes (holes.js) block cells too,
-// both kinds: enemies route around them rather than fall in.
-// Uses globals from game.js / walls.js / holes.js (CONFIG, width, height, walls,
-// openHoles, borderedHoles, segmentHitsBox).
+// rebuilt from the current colliders every time. Harmful triggers (open holes)
+// block cells too: enemies route around them rather than fall in.
+// Uses globals from game.js / walls.js / holes.js (CONFIG, width, height,
+// movementBlockers, triggers, TRIGGER_ACTIONS, segmentHitsBox).
 
-// Everything ground enemies route around: walls and both kinds of hole.
+// Everything ground enemies route around: what blocks walking (impassable walls and
+// guardrails) and harmful triggers (open holes).
 function navObstacles() {
-  return walls.concat(openHoles, borderedHoles);
+  const harmful = triggers.filter((t) => (TRIGGER_ACTIONS[t.action] || {}).harmful);
+  return movementBlockers().concat(harmful);
 }
 
 const nav = {

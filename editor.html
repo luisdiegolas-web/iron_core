@@ -7,24 +7,20 @@
   <link rel="stylesheet" href="editor.css">
 </head>
 <body>
-  <!-- Room editor: paints a room's art layer (room-<id>-tiles.js) and logic layer
-       (room-<id>.js), then downloads them. See docs/room-creation.md. -->
+  <!-- Room editor: paints a room's CSV grid of tiles (levels/tiles.js), with rotation,
+       then downloads room-<id>.js. See docs/room-creation.md. -->
   <header id="toolbar">
     <span class="title">Room editor</span>
     <label>Level <select id="level-select"></select></label>
     <label>Room <select id="room-select"></select></label>
     <button id="new-room" type="button">New room</button>
     <span class="sep"></span>
-    <span class="layer-switch" role="radiogroup" aria-label="Layer">
-      <button id="layer-art" type="button" class="on">Art <kbd>1</kbd></button>
-      <button id="layer-logic" type="button">Logic <kbd>2</kbd></button>
-    </span>
-    <label class="check"><input type="checkbox" id="show-logic" checked> Show logic</label>
+    <button id="rotate" type="button" title="Rotation of the tiles you paint (R)"></button>
+    <label class="check"><input type="checkbox" id="show-colliders" checked> Colliders</label>
     <label class="check"><input type="checkbox" id="show-grid" checked> Grid</label>
     <span class="sep"></span>
     <button id="undo" type="button" title="Ctrl+Z">Undo</button>
-    <button id="download-tiles" type="button" class="primary"></button>
-    <button id="download-logic" type="button" class="primary"></button>
+    <button id="download" type="button" class="primary"></button>
     <a class="back" href="index.html">Back to game</a>
   </header>
 
@@ -46,9 +42,10 @@
           <div class="panel-title">Problems</div>
           <ul id="problems"></ul>
           <div class="help">
-            Left click or drag: paint. Right click: pick the character under the cursor.
-            A tile covering 2×2 cells paints its whole aligned block.
-            Downloads replace the files in <code>levels/&lt;level&gt;/</code>.
+            Left click or drag: paint. Right click: pick the tile (and rotation) under the
+            cursor. <kbd>R</kbd>: turn the tiles you paint by 90°. A 2×2 tile paints its
+            whole block from the clicked cell (its upper-left corner). The download replaces <code>levels/&lt;level&gt;/room-&lt;id&gt;.js</code>.
+            Tiles are edited by hand in <code>levels/tiles.js</code>.
           </div>
         </div>
       </div>
@@ -58,10 +55,10 @@
   <script src="config.js"></script>
   <script src="walls.js"></script>
   <script src="floor.js"></script>
-  <!-- Levels: the same tags as index.html. -->
+  <!-- Tiles and levels: the same tags as index.html. -->
+  <script src="levels/tiles.js"></script>
   <script src="levels/sandbox/level.js"></script>
   <script src="levels/sandbox/room-A.js"></script>
-  <script src="levels/sandbox/room-A-tiles.js"></script>
   <script src="editor.js"></script>
 </body>
 </html>

@@ -144,14 +144,13 @@ The sandbox room (`levels/sandbox/room-A.js`) has border walls on all four sides
 - Art is drawn 1:1 (D2), so make it at 2× for high-density screens: 2304×1152 for the
   deep layer, 96 px for floor tiles.
 - **Floor tiles** (decided 2026-11-29):
-  - Each level maps art characters to tile images in `level.js` (`tiles`, D13), with
-    files in `Resources/Tiles/`. Each room's art layer says which tile every cell draws
-    (D13). `.` is the default tile.
-  - **Each tile sets its own `dimension`:** how many cells per side one tile image covers.
-    Tiles are anchored to the room grid, so a block of `dimension`×`dimension` cells
-    starting on a multiple of `dimension` shows one whole tile.
-  - The tiles in use are the 512×512 ones, mostly at dimension 2 (96 px). The sandbox
-    lists every tile, so all of them are available in the room editor (D16).
+  - Tiles are defined once for every level in `levels/tiles.js` (D17), with images in
+    `Resources/Tiles/`. Each room's grid says which tile every cell draws, and can turn
+    it (D13). `.` is the default tile.
+  - **Each tile sets its own `size`** (called `dimension` until 2026-12-11): how many
+    cells per side one tile image covers. Where a tile starts is set in D13.
+  - The tiles in use are the 512×512 ones, mostly at size 2 (96 px). The master list
+    has every tile, so all of them are available in the room editor (D16).
   - The debug grid lines are hidden by default; **G** shows them over the floor.
 - **Deep layer** (decided 2026-11-30):
   - **One painted image per level**, set in `level.js` as
@@ -200,88 +199,113 @@ same size).
     crossed.
 - Holes are cells of the room matrix (D13), aligned to the grid like walls.
 
-**Details** (decided 2026-11-29):
-- **A hole is a logic cell** (decided 2026-11-30, with the two layers in D13): the
-  built-in `o` (open) and `O` (bordered), or a level's own with `kind: "hole"`. **Its
-  look is shaft art** in the art layer: tiles marked `hole: "open"` or
-  `hole: "bordered"`. The two must match, and the game and editor warn when they don't.
-  **Previously** (2026-11-29): a hole was a floor tile with a `hole` setting, art and
-  behavior in one character.
+**Details:**
+- **An open hole is a tile whose collider is a `trigger` with action `"fall"`**
+  (decided 2026-12-11, D17). **A guardrail shaft is a tile with an `impassable`
+  collider** (a barrier: blocks walking, not shots). There's no separate hole layer or
+  hole setting, so nothing has to match.
+  **Previously:** a hole was a logic cell (`o` / `O`) that needed matching shaft art in
+  a separate art layer (2026-11-30); before that, a floor tile with a `hole` setting
+  (2026-11-29).
 - **Falling happens on touch:** any overlap between the player's base and an open hole
-  kills the player. The hole's outer 8 px count as floor, matching the rim in the shaft
-  art.
+  kills the player.
+- **The deadly area is the collider's `rect`**, set per tile in `levels/tiles.js` as
+  fractions of the tile (decided 2026-12-11). **For the open shafts it's the middle of
+  the pit, `[0.4, 0.4, 0.6, 0.6]`**: about 19 px square at 2×2, 10 px at 1×1. The
+  player falls only once the base reaches the middle, roughly 30 px into the visible
+  pit. Where only part of a shaft tile is open (one crate of a cover destroyed), each
+  open cell gets its part of the rect.
+  - Enemies' own walking stops at the rect's edge too, so they can step onto the outer
+    part of the pit (in testing, an enemy's center came within 37 px of a shaft's center,
+    about 2 px inside the pit's edge). Pathfinding still treats the shaft's cells as
+    blocked.
+  - **Previously** (earlier on 2026-12-11): the rect was each image's whole see-through
+    pit (e.g. `[0.094, 0.137, 0.904, 0.863]` for the rounded shaft), so touching any of
+    the pit meant falling. Before that, the pit was measured from the image's pixels
+    while the game ran.
+    That fails when the page is opened from disk (`file://`), where the browser won't
+    let the game read pixels, and the holes stopped working. Before that, every open
+    hole was its cells minus a fixed 8 px rim: at 2×2, 15–19% of the deadly area was
+    visible rim; at 1×1, 17–35% of the visible pit didn't count.
+  - **Alternatives considered:** the exact see-through pixels (matches the corners too,
+    but needs pixel reading); measuring at runtime with a fallback (fails from disk).
 - **Shots fly over** both kinds of hole.
 - **Enemies can fall** into open holes; it counts as a kill. **Pathfinding avoids**
-  both kinds, and an enemy's own walking stops at an open hole's edge. What drops an
+  open holes and guardrails (harmful triggers and impassable tiles), and an enemy's own
+  walking stops at an open hole's edge. What drops an
   enemy in is knockback: shots, and the recoil after its own melee hit.
 - **Melee recoil counts** (decided 2026-11-30): an enemy that hits a player standing at
   a shaft's edge can bounce in. That's intended, a tactic for the player.
 - **What shows through** a hole is the level's painted deep layer (D11). Until
   2026-11-30 it was the plain dark background.
 - Each hole tile is a complete pit with its own rim, so one hole is one tile
-  (2×2 cells at dimension 2). Bigger or irregular holes would need edge and corner
-  tiles.
+  (2×2 cells at size 2, or 1 cell at size 1). Bigger or irregular holes would need edge
+  and corner tiles.
 
 **Still open:**
 - The planned `"flying"` enemies presumably ignore holes.
 
 ## D13. Rooms and levels as matrices
 
-**Status:** Decided, 2026-11-28
+**Status:** Decided, 2026-11-28 (rooms reworked 2026-12-11, see D17)
 
-- **A room** is matrices of `CONFIG.arenaRows` × `CONFIG.arenaCols` (12×24) cells, one
-  character per cell.
-- **Every room has two layers** (decided 2026-11-30), each its own grid and file:
-  - **Logic layer** (`room-<id>.js`): what each cell does. Built-in characters: `.`
-    floor, `#` solid wall, `x` breakable wall, `o` open hole, `O` bordered hole. The
-    level's **`cells`** adds more, or changes a built-in one (merged over it); each has a
-    `kind` (`"floor"`, `"solid"`, `"breakable"` or `"hole"`).
-  - **Art layer** (`room-<id>-tiles.js`): which tile each cell draws. The level's
-    **`tiles`** maps art characters to images (D11).
-  - **Art letters say the size** (decided 2026-11-30): a capital letter is a 2×2 tile,
-    the same letter in lowercase is that image at 1×1. `.` stays the default tile.
-    The game warns when a letter's case doesn't match its `dimension`. In the sandbox
-    every image is available in both sizes, lettered in file-number order: floors
-    `01`–`10` are `A`–`J`, open shafts `K`–`N` and `P` (`O` is skipped, it means a
-    bordered hole in the logic layer), guardrail shafts `Q`–`U`.
-  - The two layers use their own characters, so any floor can go under any wall.
-  - **The game warns when they disagree:** a hole without matching shaft art, or shaft
-    art on something that isn't a hole. Under a breakable wall what counts is what the
-    wall ends up as once destroyed. Solid walls are skipped.
-- **Breakable walls** (decided 2026-11-30):
-  - Each breakable cell type sets its own `hp` (default 40).
-  - **`destroyed`** names the logic character its cell becomes when the wall is
-    destroyed (default `.`): floor, a hole (revealing a shaft, deadly right away), or
-    another breakable (a multi-stage wall). The room's logic changes during play: the
-    game keeps a live copy, and a reset or the B key restores it from the file.
-  - **The art doesn't change:** the art layer already holds what's under each wall, and
-    it shows once the wall breaks.
-- **"Actions"** are just `destroyed` for now. If more come (switches, doors, triggers),
-  they belong with the logic, possibly in a third file per room.
-- The sandbox: its crates (`x`) sit on small 1-cell grating (`h`), and a 2×2 block of
-  tougher crates (`y`, 80 HP, becomes `o`) sits on a shaft.
+- **A room is one grid** of `CONFIG.arenaRows` × `CONFIG.arenaCols` (12×24) cells, written
+  as **CSV** in `room-<id>.js`: one line per row, cells separated by commas. **A cell is
+  a tile character from `levels/tiles.js` (D17) with an optional rotation** in degrees:
+  `K`, `K90`, `K180`, `K270`. It stays a `.js` file (a multi-line string), because a
+  `.csv` file can't be loaded when the game is opened from disk.
+- **A 2×2 tile starts where it's written: its upper-left corner is its anchor**
+  (decided 2026-12-11). Reading the grid left to right, top to bottom, a tile starts at
+  the first cell of its character that no earlier tile covers, and covers the cells of
+  that character in the 2×2 block from there. So a floor written from (1,1), just inside
+  the border walls, starts with a whole tile at (1,1), and a 2×2 tile can go anywhere.
+  - Anchors come from what's drawn, so a 2×2 cover of crates over a shaft is anchored as
+    that shaft, whichever crate breaks first.
+  - When a wall splits a floor area, the floor's tiles can restart one cell over on the
+    other side, so panel seams don't always line up across walls (accepted).
+  - **Previously:** tiles were anchored to a fixed grid of even columns and rows,
+    counted from the room's corner, so the floor's first tile started at (0,0), under
+    the border wall.
+  - **Alternatives considered:** a fixed grid starting at (1,1) (seams always line up,
+    but every 2×2 tile must sit on odd columns and rows).
+- **Rotation is set per cell, in the room**, not per tile, so one tile serves all four
+  directions. A 2×2 tile uses the rotation of the cell where it starts; the game warns
+  when its other cells disagree. Rotation turns the art and the collider.
+- **Breakable tiles** (decided 2026-11-30, reworked 2026-12-11): each sets its `hp`
+  (default 40) and **`becomes`**, the tile its cells turn into when destroyed (default
+  `.`): floor, a shaft (revealing a hole, deadly right away), or another breakable (a
+  multi-stage wall). The new tile keeps the cell's rotation. While a breakable tile
+  without art stands, its `becomes` tile is drawn under it. The game plays a live copy
+  of the room; a reset or the B key restores it from the file.
+  - `becomes` is per tile, so crates that leave different things need different
+    characters (the sandbox's `x` leaves small grating, `y` leaves a shaft).
+- **"Actions":** triggers carry an `action` (D17). Only `fall` does something so far.
+- **Art letters say the size** (decided 2026-11-30): a capital letter is a 2×2 tile, the
+  same letter in lowercase is that image at 1×1. `.` is the default tile. The game warns
+  when a letter's case doesn't match the tile's `size`. Floors `01`–`10` are `A`–`J`,
+  open shafts `K`–`N` and `P`, guardrail shafts `Q`–`U`.
 - **A level** has its own matrix, the level map: one character per room slot, `.` for
   an empty slot. It describes how the level's rooms are laid out.
-- **Each level and each room layer is its own file**, in a folder per level:
-  `levels/<level>/level.js` holds the level map, `cells` and `tiles`; each room is
-  `room-<id>.js` (logic) plus `room-<id>-tiles.js` (art), where `<id>` is the room's
-  character in the map. The level file registers the level in `LEVELS`; each room file
-  adds itself to that level (`rooms` / `roomTiles`).
+- **Each level and each room is its own file**, in a folder per level:
+  `levels/<level>/level.js` holds the level's name, start room, map and deep layer;
+  each room is `room-<id>.js`, where `<id>` is the room's character in the map.
 - The first level is `levels/sandbox/`: a single room (A) with border walls, used as the
   testing sandbox.
 
-**Why:** a room reads like a map and is easy to edit by hand; holes and doors fit as
-more cell kinds. One file per room keeps levels with many rooms manageable.
+**Why:** a room reads like a map and is easy to edit by hand or in a spreadsheet; with
+behavior on the tiles, one grid says everything about a room.
 
-**Alternatives considered:** for `destroyed`, a separate list in the level
-(`destroyed: { "x": "," }`): smaller, but only one kind of breakable wall. For the
-layers: one grid with art and logic split only in the level's definitions (smaller, but
-each character still ties a look to a behavior).
+**Alternatives considered:** for rotation, a second grid in the room file, a separate
+rotation file, or a rotation on each tile entry (needs a character per direction).
 
-**Previously:** walls were listed as rectangles in `LAYOUT`, positioned relative to the
-player's start. On 2026-11-30, before the two layers, one grid held both: the level's
-`tiles` list gave each character its art and its behavior together (and before that it
-was called `floor`, with `#` and `x` fixed built-ins).
+**Previously:**
+- Walls were listed as rectangles in `LAYOUT`, positioned relative to the player's start.
+- 2026-11-30 to 2026-12-11: every room was **two grids**: a logic layer (`room-<id>.js`:
+  `.` floor, `#` wall, `x` crate, `o` / `O` holes, plus the level's `cells` with `kind`,
+  `hp`, `destroyed`) and an art layer (`room-<id>-tiles.js`, the level's `tiles`). The
+  game warned when they disagreed.
+- Before that, one grid whose level `tiles` gave each character art and behavior
+  together.
 
 ## D14. Art files: originals kept, 512 px copies in the game
 
@@ -331,15 +355,18 @@ the large originals out (ignored).
   the level files with the game.
 - It shows the rendered room in the middle, the level's tiles or cell types as a
   palette, the room matrix below, and a live list of problems.
-- **It paints both layers**, with a switch: art (tiles) and logic (cells). Select an
-  entry, then click or drag on the room or the matrix.
-- **A tile covering 2×2 cells paints its whole aligned block**, so tiles stay whole.
-- **The palette shows the level's tiles** from `level.js`, grouped by size (2×2, then
-  1×1) and then floors, open shafts and guardrail shafts. The sandbox lists every tile
-  in `Resources/Tiles/` in both sizes so all are available; new tiles are added to
-  `level.js` by hand.
-- **Download** saves `room-<id>-tiles.js` and `room-<id>.js`, to copy into the level
-  folder. It can also start a new room (border walls, D3).
+- **It paints the room's one grid** (D13, since 2026-12-11; before that it had a switch
+  between the art and logic layers). Select a tile, then click or drag on the room or
+  the matrix. **R** turns the tiles you paint by 90°; right click picks a tile with its
+  rotation. A **Colliders** toggle shows what each tile blocks or triggers, as the game
+  builds it.
+- **A tile covering 2×2 cells paints its whole block, starting at the clicked cell**
+  (its upper-left corner, D13), so tiles stay whole.
+- **The palette shows the master tile list** (`levels/tiles.js`, D17), grouped by size
+  and then floors, walls, crates, guardrail shafts and open shafts. Tiles are added and
+  changed in `tiles.js` by hand; the editor doesn't edit them.
+- **Download** saves `room-<id>.js`, to copy into the level folder. It can also start a
+  new room (border walls, D3).
 - It's public on GitHub Pages along with the game (D7).
 
 **Why:** painting two 24×12 grids by hand is slow and error-prone, and the editor shows
@@ -348,6 +375,48 @@ the result and the layer mismatches as you go.
 **Alternatives considered:** a mode inside the game page (one page, but game and editor
 code mixed); painting only the art layer; a palette of every image in the folder (needs
 a folder listing, which GitHub Pages doesn't give).
+
+## D17. Master tile file: tiles carry art, size and collision
+
+**Status:** Decided, 2026-12-11
+
+- **One master list of tiles, `levels/tiles.js`, shared by every level** and edited by
+  hand. Each tile has:
+  - its **character** (the key; used in the room grids),
+  - **`file`**: its image in `Resources/Tiles/`, optional. Without one, the game draws
+    a built-in look from the collider: a crate for `breakable`, a wall for
+    `block_shots`.
+  - **`size`**: cells per side (2 = a 2×2 tile),
+  - an optional **`collider`**:
+    - **`rect`**: `[x0, y0, x1, y1]` in fractions 0–1 of the tile, as drawn unrotated
+      (default the whole tile). It turns with the tile.
+    - **`attributes`**, any of: **`impassable`** (blocks walking: player, ground enemies,
+      pathfinding), **`block_shots`** (stops shots), **`breakable`** (shots destroy it;
+      needs `block_shots`, `hp`, `becomes`), **`trigger`** (does its `action` on touch).
+    - **`action`** for triggers: **`fall`** (an open hole, D12) works; **`damage`** is
+      reserved and does nothing yet. Hazards and holes are both triggers; enemies and
+      pathfinding keep clear of harmful actions.
+  - **`hp`** and **`becomes`** for breakable tiles (D13).
+- **Walls are tiles:** the default wall is `#` (`impassable` + `block_shots`, no art).
+  Neighbouring plain walls merge into one block. Crates are `x` and `y`.
+- **Rotation isn't part of a tile**: it's set per cell in the room (D13).
+- **The logic layer is gone**: the level's `cells`, `tiles` and `roomTiles` and the
+  separate `room-<id>-tiles.js` files are no longer used (the game warns if a level
+  still has them).
+- **Nothing reads image pixels at runtime any more**, so the game works the same opened
+  from disk (`file://`), from the local server, or on GitHub Pages.
+
+**Why:** one place defines what a tile looks like and how it behaves, rooms become a
+single grid with nothing to keep in sync, and hole shapes are data instead of
+measurements.
+
+**Alternatives considered:** keeping a separate objects layer for crates on top of the
+tile grid; separate `hole` and `hazard` attributes instead of triggers with actions;
+collider rects in image pixels.
+
+**Still open:**
+- What `trigger` actions besides `fall` do (`damage`, exits, switches, doors).
+- Editing `tiles.js` in the editor (dragging a collider rect, choosing attributes).
 
 ---
 
